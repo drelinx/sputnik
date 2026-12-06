@@ -21,10 +21,16 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
     $scope.notificationBarVisible = false;
     $scope.notificationMessage = null;
     
+    function safeApply() {
+        if (!$scope.$$phase && !$scope.$root.$$phase) {
+            $scope.$apply();
+        }
+    }
+    
     $scope.$on('showNotification', function (evt, message) {
         $scope.notificationMessage = message;
         $scope.notificationBarVisible = true;
-        $scope.$apply();
+        safeApply();
         
         // calculate position for notification bar
         var xAxis = $('.column-one').width() + $('.column-two').width() / 2;
@@ -36,7 +42,7 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
         clearInterval(notificationInterval);
         notificationInterval = setInterval(function () {
             $scope.notificationBarVisible = false;
-            $scope.$apply();
+            safeApply();
         }, duration);
     });
     
@@ -68,7 +74,7 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
     });
     
     $scope.$on('faviconUpdated', function (evt) {
-        $scope.$apply();
+        safeApply();
     });
     
     //-----------------------------------------------------
@@ -209,20 +215,26 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
     
     function supportExternalLinks(event) {
         
-        var href;
+        var anchorEl = null;
         var isExternal = false;
         
         function crawlDom(element) {
-            if (element.nodeName.toLowerCase() === 'a') {
-                href = element.getAttribute('href');
+            if (!element) {
+                return;
             }
-            if (element.classList.contains('js-external-link')) {
+            if (element.nodeName.toLowerCase() === 'a') {
+                anchorEl = element;
+            }
+            if (element.classList && element.classList.contains('js-external-link')) {
                 isExternal = true;
             }
             
-            if (href && isExternal) {
-                gui.Shell.openExternal(href);
-                event.preventDefault();
+            if (anchorEl && isExternal) {
+                var href = anchorEl.getAttribute('href');
+                if (href && /^https?:\/\//i.test(href)) {
+                    anchorEl.setAttribute('target', '_blank');
+                    anchorEl.setAttribute('rel', 'noopener noreferrer');
+                }
             } else if (element.parentElement) {
                 crawlDom(element.parentElement);
             }
@@ -244,7 +256,7 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
                 version: newVersion
             });
             displayNewVersionAvailable();
-            $scope.$apply();
+            safeApply();
         });
     }
     

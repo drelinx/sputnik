@@ -23,11 +23,11 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
         if (!tagsIds || tagsIds.length === 0) {
             return [];
         }
-        var tags = tagsIds.map(getTag);
-        tags.sort(function (a, b) {
+        var mappedTags = tagsIds.map(getTag).filter(Boolean);
+        mappedTags.sort(function (a, b) {
             return a.name.localeCompare(b.name);
         });
-        return tags;
+        return mappedTags;
     }
     
     function hasTag(art, tagId) {
@@ -95,7 +95,7 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
             var that = this;
             articlesStorage.setArticleReadState(this.guid, newIsRead)
             .then(function () {
-                return recountUnread(that.feed.url);
+                return recountUnread(that.feed ? that.feed.url : that.feedUrl);
             })
             .then(function () {
                 $rootScope.$broadcast('articleReadStateChanged', art);

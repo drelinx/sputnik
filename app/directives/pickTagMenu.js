@@ -55,8 +55,11 @@ sputnik.directive('pickTagMenu', function ($rootScope) {
             
             var top = 0;
             function addOffsets(ele) {
+                if (!ele) {
+                    return;
+                }
                 top += ele.offsetTop;
-                if ($element[0].offsetParent !== ele) {
+                if (ele.offsetParent && $element[0].offsetParent !== ele) {
                     addOffsets(ele.offsetParent);
                 }
             }

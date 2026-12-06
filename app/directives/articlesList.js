@@ -42,12 +42,12 @@ sputnik.directive('articlesList', function ($sanitize, $rootScope) {
     
     function getFeedInfoHtml(article) {
         var feedInfo = '';
-        if (article.feed.favicon) {
+        if (article.feed && article.feed.favicon) {
             feedInfo += '<img src="' + article.feed.favicon + '" class="article__feed-icon"/>';
         } else {
             feedInfo += '<div class="article__feed-icon  article__feed-icon--none"></div>';
         }
-        feedInfo += '<span class="article__feed-title"> ' + article.feed.title + '</span>';
+        feedInfo += '<span class="article__feed-title"> ' + (article.feed ? article.feed.title : article.feedUrl) + '</span>';
         return feedInfo;
     }
     
@@ -110,7 +110,10 @@ sputnik.directive('articlesList', function ($sanitize, $rootScope) {
         link: function ($scope, $element) {
             
             var articleTagsChangedWatcher = $rootScope.$on('articleTagsChanged', function (evt, article) {
-                angular.element('#' + article.id + ' .js-article-tags')[0].innerHTML = getTagsHtml(article);
+                var tagsEl = angular.element('#' + article.id + ' .js-article-tags')[0];
+                if (tagsEl) {
+                    tagsEl.innerHTML = getTagsHtml(article);
+                }
             });
             var articleReadStateChangedWatcher = $rootScope.$on('articleReadStateChanged', function (evt, article) {
                 if (article.isRead) {
@@ -146,8 +149,8 @@ sputnik.directive('articlesList', function ($sanitize, $rootScope) {
                     } else {
                         t = t.replace('{{isReadClass}}', '');
                     }
-                    t = t.replace('{{art.title}}', art.title);
-                    t = t.replace(/\{\{art.link\}\}/g, art.link);
+                    t = t.replace('{{art.title}}', art.title || '');
+                    t = t.replace(/\{\{art.link\}\}/g, art.link || '#');
                     t = t.replace('{{articleContent}}', getArticleContentHtml(art));
                     t = t.replace('{{feedInfo}}', getFeedInfoHtml(art));
                     t = t.replace('{{articleTags}}', getTagsHtml(art));

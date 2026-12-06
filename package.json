@@ -1,0 +1,27 @@
+{
+  "name": "sputnik",
+  "version": "1.0.2",
+  "description": "Open source RSS reader migrated to Node.js and Express",
+  "main": "server.js",
+  "scripts": {
+    "dev": "node scripts/build-css.js && node server.js",
+    "build": "node scripts/build-css.js",
+    "start": "node server.js",
+    "lint": "node -c server.js && node -c scripts/build-css.js && node -c app/browserShim.js"
+  },
+  "dependencies": {
+    "angular": "1.2.32",
+    "angular-animate": "1.2.32",
+    "angular-route": "1.2.32",
+    "angular-sanitize": "1.2.32",
+    "cheerio": "^1.0.0",
+    "express": "^4.21.2",
+    "feedparser": "^2.6.1",
+    "iconv-lite": "^0.7.3",
+    "jquery": "2.2.4",
+    "less": "^4.2.2",
+    "q": "^1.5.1",
+    "xmlbuilder": "^15.1.1",
+    "xmldoc": "^1.3.0"
+  }
+}

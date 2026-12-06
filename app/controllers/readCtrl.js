@@ -13,6 +13,12 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
     
     var articlesList = angular.element(".js-articles-list");
     
+    function safeApply() {
+        if (!$scope.$$phase && !$scope.$root.$$phase) {
+            $scope.$apply();
+        }
+    }
+    
     function downloadFeeds() {
         if (feedsService.feeds.length === 0 || downloadService.isWorking) {
             return;
@@ -76,7 +82,7 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         $scope.presentedArticles = presentedArticles;
         $scope.state = 'articles';
         
-        $scope.$apply();
+        safeApply();
         
         // set page scroll at proper place
         if (returningFromPrevPage) {
@@ -114,7 +120,7 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         .then(function () {
             $scope.unreadBeforeThisPage = 0;
             $scope.unreadAfterThisPage = 0;
-            $scope.$apply();
+            safeApply();
         });
     }
     
@@ -159,7 +165,7 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         checkIfAllRead();
         // needed to update unreadArticlesCount, which was recounted automaticly
         // but scope doesn't know it happened
-        $scope.$apply();
+        safeApply();
     });
     
     function checkIfAllRead() {
@@ -175,7 +181,7 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
     }
     
     $scope.$on('unreadArticlesRecounted', function () {
-        $scope.$apply();
+        safeApply();
     });
     
     //-----------------------------------------------------
@@ -204,12 +210,12 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
             article: article,
             clickedElement: clickedElement
         };
-        $scope.$apply();
+        safeApply();
     });
     
     $scope.$on('hidePickTagMenu', function (evt) {
         $scope.showPickTagMenuData = null;
-        $scope.$apply();
+        safeApply();
     });
     
     //-----------------------------------------------------
@@ -227,7 +233,7 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         }
         angular.element('img[data-lazy-src]').each(function (i, elem) {
             var currScroll = angular.element(".js-articles-list").scrollTop();
-            var range = $window.outerHeight * 5;
+            var range = ($window.innerHeight || $window.outerHeight || 800) * 5;
             if (elem.offsetTop >= currScroll &&
                 elem.offsetTop < currScroll + range) {
                 var jqElem = angular.element(elem);
@@ -508,9 +514,12 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
     
     function markFirstAsReadAndScrollToNext() {
         var article = getFirstVisibleArticle();
+        if (!article) {
+            return;
+        }
         article.setIsRead(true)
         .then(function () {
-            $scope.$apply();
+            safeApply();
             if (!scrollTo('nextUnread')) {
                 checkIfAllRead();
             }
