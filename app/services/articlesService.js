@@ -462,6 +462,108 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
         });
     }
     
+    function csvCell(val) {
+        var s = (val === null || val === undefined) ? '' : String(val);
+        if (/[",\r\n]/.test(s)) {
+            return '"' + s.replace(/"/g, '""') + '"';
+        }
+        return s;
+    }
+    
+    function escapeHtml(val) {
+        return String(val === null || val === undefined ? '' : val)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+    
+    function exportSavedCsv() {
+        return articlesStorage.exportAll().then(function (data) {
+            var tagMap = {};
+            (data.tags || []).forEach(function (t) { tagMap[t._id] = t.name; });
+            var saved = (data.articles || []).filter(function (a) { return a.isSaved; });
+            saved.sort(function (a, b) { return (b.savedAt || b.pubTime || 0) - (a.savedAt || a.pubTime || 0); });
+            
+            var rows = [];
+            rows.push(['Title', 'URL', 'Source', 'Published Date', 'Saved Date', 'Tags', 'Note', 'Excerpt'].map(csvCell).join(','));
+            
+            saved.forEach(function (art) {
+                var feed = feedsService.getFeedByUrl(art.feedUrl);
+                var feedTitle = feed ? feed.title : (art.feedUrl || '');
+                var pubStr = art.pubTime ? new Date(art.pubTime).toISOString() : '';
+                var savedStr = art.savedAt ? new Date(art.savedAt).toISOString() : '';
+                var tagNames = Array.isArray(art.tags)
+                    ? art.tags.map(function (id) { return tagMap[id]; }).filter(Boolean)
+                    : [];
+                var excerpt = stripHtml(art.content);
+                if (excerpt.length > 400) {
+                    excerpt = excerpt.slice(0, 400) + '...';
+                }
+                rows.push([
+                    art.title || 'Untitled',
+                    art.link || '',
+                    feedTitle,
+                    pubStr,
+                    savedStr,
+                    tagNames.join(', '),
+                    art.note || '',
+                    excerpt
+                ].map(csvCell).join(','));
+            });
+            
+            return '\uFEFF' + rows.join('\r\n');
+        });
+    }
+    
+    function exportSavedHtmlBookmarks() {
+        return articlesStorage.exportAll().then(function (data) {
+            var tagMap = {};
+            (data.tags || []).forEach(function (t) { tagMap[t._id] = t.name; });
+            var saved = (data.articles || []).filter(function (a) { return a.isSaved; });
+            saved.sort(function (a, b) { return (b.savedAt || b.pubTime || 0) - (a.savedAt || a.pubTime || 0); });
+            
+            var nowSec = Math.floor(Date.now() / 1000);
+            var lines = [];
+            lines.push('<!DOCTYPE NETSCAPE-Bookmark-file-1>');
+            lines.push('<!-- This is an automatically generated file.');
+            lines.push('     It will be read and overwritten.');
+            lines.push('     DO NOT EDIT! -->');
+            lines.push('<META HTTP-EQUIV="Content-Type" CONTENT="text/html; charset=UTF-8">');
+            lines.push('<Title>Bookmarks</Title>');
+            lines.push('<H1>Bookmarks Menu</H1>');
+            lines.push('<DL><p>');
+            lines.push('    <DT><H3 ADD_DATE="' + nowSec + '" LAST_MODIFIED="' + nowSec + '">Saturnik Saved Articles</H3>');
+            lines.push('    <DL><p>');
+            
+            saved.forEach(function (art) {
+                var href = art.link || art.feedUrl || '';
+                if (!href) { return; }
+                var addSec = Math.floor(((art.savedAt || art.pubTime || Date.now())) / 1000);
+                var tagNames = Array.isArray(art.tags)
+                    ? art.tags.map(function (id) { return tagMap[id]; }).filter(Boolean)
+                    : [];
+                var tagsAttr = tagNames.length > 0 ? ' TAGS="' + escapeHtml(tagNames.join(',')) + '"' : '';
+                var title = escapeHtml(art.title || 'Untitled');
+                lines.push('        <DT><A HREF="' + escapeHtml(href) + '" ADD_DATE="' + addSec + '"' + tagsAttr + '>' + title + '</A>');
+                
+                var feed = feedsService.getFeedByUrl(art.feedUrl);
+                var feedTitle = feed ? feed.title : (art.feedUrl || '');
+                var descParts = [];
+                if (feedTitle) { descParts.push(feedTitle); }
+                if (art.note) { descParts.push('Note: ' + art.note); }
+                if (descParts.length > 0) {
+                    lines.push('        <DD>' + escapeHtml(descParts.join(' — ')));
+                }
+            });
+            
+            lines.push('    </DL><p>');
+            lines.push('</DL><p>');
+            
+            return lines.join('\n');
+        });
+    }
+    
     function exportWorkspaceSnapshot(config) {
         return articlesStorage.exportAll().then(function (data) {
             var rawFeeds = feedsService.exportRaw();
@@ -485,10 +587,7 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
                     openingDropCaps: config.openingDropCaps,
                     streamViewMode: config.streamViewMode,
                     streamExcerpts: config.streamExcerpts,
-                    streamThumbnails: config.streamThumbnails,
-                    keepReadArticlesInList: config.keepReadArticlesInList,
-                    customSurfaceBg: config.customSurfaceBg,
-                    customSurfaceFg: config.customSurfaceFg
+                    streamThumbnails: config.streamThumbnails
                 }
             };
         });
@@ -508,8 +607,7 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
                 ['articlesPerPage', 'keepArticlesForMonths', 'keepTaggedArticlesForever',
                  'keepSavedArticlesForever', 'readingSurface', 'readingTypeface',
                  'readingFontSize', 'readingWidth', 'openingDropCaps',
-                 'streamViewMode', 'streamExcerpts', 'streamThumbnails',
-                 'keepReadArticlesInList', 'customSurfaceBg', 'customSurfaceFg'].forEach(function (key) {
+                 'streamViewMode', 'streamExcerpts', 'streamThumbnails'].forEach(function (key) {
                     if (prefs[key] !== undefined) {
                         config[key] = prefs[key];
                     }
@@ -555,6 +653,8 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
         removeOlderThan: articlesStorage.removeOlderThan,
         
         exportSavedMarkdown: exportSavedMarkdown,
+        exportSavedCsv: exportSavedCsv,
+        exportSavedHtmlBookmarks: exportSavedHtmlBookmarks,
         exportWorkspaceSnapshot: exportWorkspaceSnapshot,
         restoreWorkspaceSnapshot: restoreWorkspaceSnapshot,
         loadSampleLibrary: loadSampleLibrary,

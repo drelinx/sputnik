@@ -93,14 +93,11 @@ function initSputnikConfig() {
     if (userConf.collapsedCategories === undefined) {
         setUserConfProperty('collapsedCategories', {});
     }
-    if (userConf.keepReadArticlesInList === undefined) {
-        setUserConfProperty('keepReadArticlesInList', true);
+    if (userConf.autoMarkReadOnOpen === undefined) {
+        setUserConfProperty('autoMarkReadOnOpen', false);
     }
-    if (userConf.customSurfaceBg === undefined) {
-        setUserConfProperty('customSurfaceBg', '#f3efe6');
-    }
-    if (userConf.customSurfaceFg === undefined) {
-        setUserConfProperty('customSurfaceFg', '#2b2623');
+    if (userConf.readingSurface === 'custom' || userConf.readingSurface === 'blend') {
+        setUserConfProperty('readingSurface', 'orange-phosphor');
     }
     
     return  {
@@ -201,7 +198,7 @@ function initSputnikConfig() {
         },
         get streamViewMode() {
             var m = userConf.streamViewMode;
-            if (m === 'split' || m === 'magazine' || m === 'headlines') {
+            if (m === 'split' || m === 'magazine' || m === 'pinboard' || m === 'headlines') {
                 return m;
             }
             return m === 'compact' ? 'headlines' : 'split';
@@ -227,23 +224,11 @@ function initSputnikConfig() {
         set collapsedCategories(value) {
             setUserConfProperty('collapsedCategories', value || {});
         },
-        get keepReadArticlesInList() {
-            return userConf.keepReadArticlesInList !== false;
+        get autoMarkReadOnOpen() {
+            return Boolean(userConf.autoMarkReadOnOpen);
         },
-        set keepReadArticlesInList(value) {
-            setUserConfProperty('keepReadArticlesInList', Boolean(value));
-        },
-        get customSurfaceBg() {
-            return userConf.customSurfaceBg || '#f3efe6';
-        },
-        set customSurfaceBg(value) {
-            setUserConfProperty('customSurfaceBg', value || '#f3efe6');
-        },
-        get customSurfaceFg() {
-            return userConf.customSurfaceFg || '#2b2623';
-        },
-        set customSurfaceFg(value) {
-            setUserConfProperty('customSurfaceFg', value || '#2b2623');
+        set autoMarkReadOnOpen(value) {
+            setUserConfProperty('autoMarkReadOnOpen', Boolean(value));
         }
     };
 }

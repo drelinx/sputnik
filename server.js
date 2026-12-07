@@ -469,12 +469,24 @@ app.post('/api/feed/health', async (req, res) => {
 
 app.post('/api/favicon', async (req, res) => {
     const { siteUrl, feedUrl } = req.body || {};
-    if (!siteUrl || !feedUrl) {
+    const targetUrl = siteUrl || feedUrl;
+    if (!targetUrl || String(targetUrl).startsWith('sample://')) {
+        return res.json({ faviconUrl: null });
+    }
+
+    let hostname = '';
+    try {
+        const parsed = new URL(targetUrl);
+        if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+            return res.json({ faviconUrl: null });
+        }
+        hostname = parsed.hostname;
+    } catch (e) {
         return res.json({ faviconUrl: null });
     }
 
     async function tryGetIcon(iconUrl) {
-        const buf = await fetchUrlBuffer(iconUrl, 10000);
+        const buf = await fetchUrlBuffer(iconUrl, 8000);
         const imageType = discoverImageType(buf);
         if (!imageType) {
             throw new Error('Not an image');
@@ -483,21 +495,39 @@ app.post('/api/favicon', async (req, res) => {
     }
 
     try {
-        const siteBuf = await fetchUrlBuffer(siteUrl, 10000);
-        const htmlFaviconUrl = findFaviconInHtml(siteUrl, siteBuf.toString('utf8'));
         let iconResult = null;
 
-        if (htmlFaviconUrl) {
+        // Prefer DuckDuckGo favicon service first
+        if (hostname) {
             try {
-                iconResult = await tryGetIcon(htmlFaviconUrl);
+                const ddgUrl = 'https://icons.duckduckgo.com/ip3/' + encodeURIComponent(hostname) + '.ico';
+                iconResult = await tryGetIcon(ddgUrl);
             } catch (e) {
                 iconResult = null;
             }
         }
 
-        if (!iconResult) {
+        // Fallback to HTML <link rel="icon"> and /favicon.ico on the site
+        if (!iconResult && siteUrl && !String(siteUrl).startsWith('sample://')) {
             try {
-                const originIco = new URL('/favicon.ico', siteUrl).href;
+                const siteBuf = await fetchUrlBuffer(siteUrl, 10000);
+                const htmlFaviconUrl = findFaviconInHtml(siteUrl, siteBuf.toString('utf8'));
+                if (htmlFaviconUrl) {
+                    try {
+                        iconResult = await tryGetIcon(htmlFaviconUrl);
+                    } catch (e) {
+                        iconResult = null;
+                    }
+                }
+            } catch (e) {
+                iconResult = null;
+            }
+        }
+
+        if (!iconResult && hostname) {
+            try {
+                const baseSite = siteUrl || ('https://' + hostname);
+                const originIco = new URL('/favicon.ico', baseSite).href;
                 iconResult = await tryGetIcon(originIco);
             } catch (e) {
                 iconResult = null;
@@ -508,7 +538,8 @@ app.post('/api/favicon', async (req, res) => {
             return res.json({ faviconUrl: null });
         }
 
-        const filename = crypto.createHash('md5').update(feedUrl).digest('hex') + '.' + iconResult.imageType;
+        const key = feedUrl || targetUrl;
+        const filename = crypto.createHash('md5').update(key).digest('hex') + '.' + iconResult.imageType;
         const filePath = path.join(faviconsDir, filename);
         fs.writeFileSync(filePath, iconResult.buf);
         res.json({ faviconUrl: '/favicons/' + filename });
@@ -608,6 +639,7 @@ app.post('/api/articles/query', (req, res) => {
     const onlySaved = Boolean(opts.onlySaved);
     const onlyDeleted = Boolean(opts.onlyDeleted);
     const sinceTime = typeof opts.sinceTime === 'number' ? opts.sinceTime : null;
+    const untilTime = typeof opts.untilTime === 'number' ? opts.untilTime : null;
     const search = opts.search ? String(opts.search).trim().toLowerCase() : '';
 
     const docs = store.articles.filter((doc) => {
@@ -636,6 +668,9 @@ app.post('/api/articles/query', (req, res) => {
             return false;
         }
         if (sinceTime !== null && doc.pubTime < sinceTime) {
+            return false;
+        }
+        if (untilTime !== null && doc.pubTime > untilTime) {
             return false;
         }
         if (search) {

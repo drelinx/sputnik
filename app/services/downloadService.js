@@ -5,6 +5,10 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
     var Q = require('q');
     
     var isWorking = false;
+    var cancelRequested = false;
+    var activeDownloadDeferred = null;
+    var activeFetchQueue = null;
+    var activeFetchDeferred = null;
     
     //-----------------------------------------------------
     // Helper functions
@@ -100,8 +104,14 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         var simultaneousTasks = 5;
         var workingTasks = 0;
         var timeoutsInARow = 0;
+        activeFetchQueue = feedUrls;
+        activeFetchDeferred = deferred;
         
         function notify(url, status) {
+            if (cancelRequested) {
+                workingTasks -= 1;
+                return;
+            }
             
             workingTasks -= 1;
             completed += 1;
@@ -118,7 +128,7 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
                 status: status
             });
             
-            if (completed < total) {
+            if (completed < total && !cancelRequested) {
                 next();
             } else {
                 deferred.resolve();
@@ -126,11 +136,16 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         }
         
         function fetch(url) {
-            
+            if (cancelRequested) {
+                return;
+            }
             workingTasks += 1;
             
             net.getUrl(url, { timeout: 10000 }).then(function (buff) {
-                
+                if (cancelRequested) {
+                    workingTasks -= 1;
+                    return;
+                }
                 timeoutsInARow = 0;
                 
                 parseFeed(url, buff).then(function () {
@@ -140,14 +155,14 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
                 });
                 
             }, function (err) {
-                switch (err.code) {
+                if (cancelRequested) {
+                    workingTasks -= 1;
+                    return;
+                }
+                switch (err && err.code) {
                     case '404':
                         notify(url, '404');
                         break;
-                    //case 'ENOTFOUND': 
-                    //case 'ECONNREFUSED':
-                    //case 'ETIMEDOUT':
-                    //case 'ESOCKETTIMEDOUT':
                     default:
                         timeoutsInARow += 1;
                         notify(url, 'connectionError');
@@ -157,7 +172,7 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         }
         
         function next() {
-            if (feedUrls.length > 0) {
+            if (!cancelRequested && feedUrls.length > 0) {
                 fetch(feedUrls.pop());
                 if (workingTasks < simultaneousTasks) {
                     next();
@@ -265,7 +280,9 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         console.log('HI: ' + baskets.hi.length);
         console.log('LO: ' + baskets.lo.length);
         
+        cancelRequested = false;
         isWorking = true;
+        activeDownloadDeferred = deferred;
         
         config.lastFeedsDownload = Date.now();
         
@@ -276,6 +293,7 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         downloadPromise.then(null,
         function (message) {
             isWorking = false;
+            activeDownloadDeferred = null;
             deferred.reject(message);
         },
         function (progress) {
@@ -290,14 +308,38 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         
         Q.all([ parseWaitingPromise, downloadPromise ])
         .then(function () {
-            // after main job start lo basket in background
             isWorking = false;
+            activeDownloadDeferred = null;
+            if (cancelRequested) {
+                deferred.reject('Cancelled');
+                return;
+            }
+            // after main job start lo basket in background
             deferred.resolve({
                 backgroundJob: fetchFeedsBackground(baskets.lo)
             });
         });
         
         return deferred.promise;
+    }
+    
+    function stop() {
+        if (!isWorking) {
+            return;
+        }
+        cancelRequested = true;
+        isWorking = false;
+        if (Array.isArray(activeFetchQueue)) {
+            activeFetchQueue.length = 0;
+        }
+        if (activeFetchDeferred) {
+            activeFetchDeferred.reject('Cancelled');
+            activeFetchDeferred = null;
+        }
+        if (activeDownloadDeferred) {
+            activeDownloadDeferred.reject('Cancelled');
+            activeDownloadDeferred = null;
+        }
     }
     
     function downloadFeedsSubset(feedUrls) {
@@ -310,6 +352,7 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
             deferred.resolve({ updated: 0 });
             return deferred.promise;
         }
+        cancelRequested = false;
         isWorking = true;
         fetchFeeds(liveUrls).then(function () {
             isWorking = false;
@@ -325,6 +368,7 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
     
     return  {
         download: download,
+        stop: stop,
         downloadFeedsSubset: downloadFeedsSubset,
         get isWorking() {
             return isWorking;

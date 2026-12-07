@@ -13,7 +13,7 @@ sputnik.factory('faviconsService', function ($rootScope) {
     function updateOne(feed) {
         var deferred = Q.defer();
         
-        if (!feed || !feed.siteUrl) {
+        if (!feed || (!feed.siteUrl && !feed.url) || (feed.url && feed.url.indexOf('sample://') === 0)) {
             deferred.resolve();
             return deferred.promise;
         }
@@ -23,7 +23,7 @@ sputnik.factory('faviconsService', function ($rootScope) {
             type: 'POST',
             contentType: 'application/json',
             data: JSON.stringify({
-                siteUrl: feed.siteUrl,
+                siteUrl: feed.siteUrl || feed.url,
                 feedUrl: feed.url
             }),
             dataType: 'json'

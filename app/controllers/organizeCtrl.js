@@ -220,8 +220,22 @@ function OrganizeCtrl($scope, $routeParams, feedsService, articlesService, confi
     
     $scope.exportSavedMarkdown = function () {
         articlesService.exportSavedMarkdown().then(function (md) {
-            downloadTextFile('sputnik-saved-digest.md', md, 'text/markdown;charset=utf-8');
+            downloadTextFile('saturnik-saved-digest.md', md, 'text/markdown;charset=utf-8');
             $scope.$emit('showNotification', 'Saved digest exported as Markdown.');
+        });
+    };
+    
+    $scope.exportSavedCsv = function () {
+        articlesService.exportSavedCsv().then(function (csv) {
+            downloadTextFile('saturnik-saved-articles.csv', csv, 'text/csv;charset=utf-8');
+            $scope.$emit('showNotification', 'Saved articles exported as CSV.');
+        });
+    };
+    
+    $scope.exportSavedHtmlBookmarks = function () {
+        articlesService.exportSavedHtmlBookmarks().then(function (html) {
+            downloadTextFile('saturnik-saved-bookmarks.html', html, 'text/html;charset=utf-8');
+            $scope.$emit('showNotification', 'Saved articles exported as Firefox HTML bookmarks.');
         });
     };
     

@@ -52,6 +52,7 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
     
     $scope.$on('feedAdded', function (evt, feed) {
         $scope.lastSignificantEvent = 'feedAdded';
+        faviconsService.updateOne(feed);
     });
     
     $scope.$on('feedSiteUrlSpecified', function (evt, feed) {
@@ -343,4 +344,13 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
     var scheduleInterval = setInterval(walkThroughSchedule, 1800000);
     // first schedule do after 1 minute from startup
     setTimeout(walkThroughSchedule, 30000);
+    // promptly populate missing favicons for live feeds
+    setTimeout(function () {
+        var missing = feedsService.feeds.filter(function (f) {
+            return !f.favicon && f.url && f.url.indexOf('sample://') !== 0;
+        });
+        if (missing.length > 0) {
+            faviconsService.updateMany(missing);
+        }
+    }, 1500);
 }

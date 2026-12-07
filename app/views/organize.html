@@ -206,6 +206,17 @@
                            ng-class="{'button2--inactive': savedArticles.length == 0}">
                             Export .md
                         </a>
+                        <a class="button2"
+                           ng-click="exportSavedCsv()"
+                           ng-class="{'button2--inactive': savedArticles.length == 0}">
+                            Export .csv
+                        </a>
+                        <a class="button2"
+                           ng-click="exportSavedHtmlBookmarks()"
+                           ng-class="{'button2--inactive': savedArticles.length == 0}"
+                           title="Firefox-compatible HTML bookmarks including tags">
+                            Export .html
+                        </a>
                     </div>
                 </div>
                 
@@ -270,11 +281,13 @@
                     
                     <div class="organize__portability-row">
                         <div class="organize__portability-info">
-                            <div class="organize__portability-title">Saved reading digest</div>
-                            <div class="organize__portability-hint">Download {{stats.totalSaved || 0}} saved articles and your marginal notes as Markdown.</div>
+                            <div class="organize__portability-title">Saved reading digest &amp; bookmarks</div>
+                            <div class="organize__portability-hint">Download {{stats.totalSaved || 0}} saved articles, tags, and marginal notes as Markdown, CSV, or Firefox HTML bookmarks.</div>
                         </div>
                         <div class="organize__portability-actions">
                             <a class="button2" ng-click="exportSavedMarkdown()">Export .md</a>
+                            <a class="button2" ng-click="exportSavedCsv()">Export .csv</a>
+                            <a class="button2" ng-click="exportSavedHtmlBookmarks()" title="Firefox-compatible HTML bookmarks including tags">Export .html</a>
                         </div>
                     </div>
                     
