@@ -20,7 +20,7 @@
         <div ng-repeat="tag in allTags" class="tags__entry  layout-justify  table-row">
             
             <div class="tags__name">
-                <span ng-hide="showRename">{{tag.name}}</span>
+                <span ng-hide="showRename" class="tags__chip" ng-style="tag.colorStyle">{{tag.name}}</span>
                 <span ng-show="showRename">
                     <input type="text" ng-model="newName"
                         ng-init="newName = tag.name"/>

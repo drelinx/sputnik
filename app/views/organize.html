@@ -8,29 +8,300 @@
         </div>
     </div>
     
-    <div class="column-two">
-    <div class="text scroll">
-        
-        <h1>Organize your feeds</h1>
-        
-        <div class="organize__add-category">
-            <label>add new category:</label>
-            <input type="text" ng-model="newCategoryName"/>
-            <button class="inputty" ng-click="addNewCategory()"
-                    ng-disabled="newCategoryName == ''">
-                add
-            </button>
-        </div>
-        
-        <div ng-repeat="item in feedsTree" ng-switch="item.type">
-            <div ng-switch-when="category" class="organize__category-container">
-                <organize-category category="item" categories-names="categoriesNames"/>
+    <div class="column-two  column-two--wide">
+    <div class="text  scroll  organize__scroll">
+        <div class="organize__container">
+            
+            <input id="organizeOpmlInput" type="file" accept=".opml,.xml" style="display: none;"/>
+            <input id="organizeRestoreInput" type="file" accept=".json" style="display: none;"/>
+            
+            <div class="organize__header">
+                <div>
+                    <h1>Manage</h1>
+                    <p class="organize__subtitle">Manage feeds, folders, tags, saved bookmarks, and portable backups.</p>
+                </div>
+                <a class="button2  button2--primary" href="#/add">+ Add feed</a>
             </div>
-            <div ng-switch-when="feed">
-                <organize-feed feed="item" categories-names="categoriesNames"/>
+            
+            <div class="manage__tabs">
+                <a class="manage__tab"
+                   ng-class="{'manage__tab--active': activeTab == 'feeds'}"
+                   ng-click="setActiveTab('feeds')">
+                    Feeds
+                    <span class="manage__tab-count">{{feedsCount || 0}}</span>
+                </a>
+                <a class="manage__tab"
+                   ng-class="{'manage__tab--active': activeTab == 'folders'}"
+                   ng-click="setActiveTab('folders')">
+                    Folders
+                    <span class="manage__tab-count">{{categories.length || 0}}</span>
+                </a>
+                <a class="manage__tab"
+                   ng-class="{'manage__tab--active': activeTab == 'tags'}"
+                   ng-click="setActiveTab('tags')">
+                    Tags
+                    <span class="manage__tab-count">{{allTags.length || 0}}</span>
+                </a>
+                <a class="manage__tab"
+                   ng-class="{'manage__tab--active': activeTab == 'saved'}"
+                   ng-click="setActiveTab('saved')">
+                    Saved
+                    <span class="manage__tab-count">{{stats.totalSaved || 0}}</span>
+                </a>
+                <a class="manage__tab"
+                   ng-class="{'manage__tab--active': activeTab == 'portability'}"
+                   ng-click="setActiveTab('portability')">
+                    Portability &amp; Backup
+                </a>
             </div>
+            
+            <!-- PANE: FEEDS (Organize your feeds) -->
+            <div ng-if="activeTab == 'feeds'" class="manage__pane">
+                <div class="organize__stats-grid">
+                    <div class="organize__stat-card">
+                        <div class="organize__stat-label">Subscribed feeds</div>
+                        <div class="organize__stat-value">{{feedsCount || 0}}</div>
+                    </div>
+                    <div class="organize__stat-card">
+                        <div class="organize__stat-label">Live remote feeds</div>
+                        <div class="organize__stat-value">{{liveFeedsCount || 0}}</div>
+                    </div>
+                    <div class="organize__stat-card">
+                        <div class="organize__stat-label">Unread stories</div>
+                        <div class="organize__stat-value">{{stats.totalUnread || 0}}</div>
+                    </div>
+                    <div class="organize__stat-card">
+                        <div class="organize__stat-label">Saved bookmarks</div>
+                        <div class="organize__stat-value">{{stats.totalSaved || 0}}</div>
+                    </div>
+                </div>
+                
+                <div class="organize__section-head">
+                    <h2>Organize your feeds</h2>
+                    <div class="organize__section-actions">
+                        <span class="organize__section-hint">Click any feed name to rename</span>
+                        <a class="button2"
+                           ng-click="checkAllFeedsHealth()"
+                           ng-class="{'button2--inactive': checkingHealth || feeds.length == 0}"
+                           title="Check whether feeds are healthy, dormant, 404, or offline">
+                            {{checkingHealth ? 'Checking health...' : 'Check feed health'}}
+                        </a>
+                    </div>
+                </div>
+                
+                <div ng-if="feeds.length == 0" class="organize__empty">
+                    No subscriptions yet. Add a feed, import an OPML file, or load the sample library from Portability &amp; Backup.
+                </div>
+                
+                <div ng-if="feeds.length > 0" class="organize__table-wrap">
+                    <table class="organize__table">
+                        <thead>
+                            <tr>
+                                <th>Publication</th>
+                                <th>Folder</th>
+                                <th>Health</th>
+                                <th class="organize__col-num">Unread / Total</th>
+                                <th class="organize__col-checked">Checked</th>
+                                <th class="organize__col-actions">Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr ng-repeat="feed in feeds track by feed.url"
+                                organize-feed="feed"
+                                categories-names="categoriesNames"
+                                class="organize__table-row"
+                                ng-class="{'organize__feed--paused': feed.paused}">
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            
+            <!-- PANE: FOLDERS -->
+            <div ng-if="activeTab == 'folders'" class="manage__pane">
+                <div class="organize__section-head">
+                    <h2>Folders</h2>
+                    <span class="organize__section-hint">Create, rename, or delete subscription folders</span>
+                </div>
+                
+                <div class="organize__add-category">
+                    <input type="text" ng-model="newCategoryName" placeholder="New folder name..."/>
+                    <button class="inputty" ng-click="addNewCategory()"
+                            ng-disabled="!newCategoryName">
+                        + Create
+                    </button>
+                </div>
+                
+                <div ng-if="categories.length == 0" class="organize__empty">
+                    No folders yet. Create a folder above to group your feeds.
+                </div>
+                
+                <div ng-repeat="cat in categories track by cat.title">
+                    <organize-category category="cat"/>
+                </div>
+            </div>
+            
+            <!-- PANE: TAGS -->
+            <div ng-if="activeTab == 'tags'" class="manage__pane">
+                <div class="organize__section-head">
+                    <h2>Tags</h2>
+                    <span class="organize__section-hint">Each tag automatically receives a distinct soft color</span>
+                </div>
+                
+                <div class="organize__add-category">
+                    <input type="text" ng-model="newTagName" placeholder="New tag name..."/>
+                    <button class="inputty" ng-click="createTag()"
+                            ng-disabled="!newTagName">
+                        + Create
+                    </button>
+                </div>
+                
+                <div ng-if="allTags.length == 0" class="organize__empty">
+                    No tags so far. Create a tag above or tag articles while reading.
+                </div>
+                
+                <div ng-repeat="tag in allTags track by tag._id" class="manage__tag-row">
+                    <div class="manage__tag-main">
+                        <span ng-hide="showRename" class="tags__chip" ng-style="tag.colorStyle">{{tag.name}}</span>
+                        <span ng-show="showRename" class="organize__folder-rename">
+                            <input type="text" ng-model="editedTagName" ng-init="editedTagName = tag.name"/>
+                            <button class="inputty" ng-click="renameTag(tag, editedTagName); showRename = false;">save</button>
+                            <a class="button2" ng-click="showRename = false">cancel</a>
+                        </span>
+                    </div>
+                    <div class="manage__tag-actions">
+                        <a ng-hide="showRename || showDelete" class="button2" ng-click="editedTagName = tag.name; showRename = true;">Rename</a>
+                        <span ng-show="showDelete" class="organize__delete-confirm">
+                            Delete this tag?
+                            <a class="button2  button2--danger  organize__yes-btn" ng-click="removeTag(tag)">Yes</a>
+                        </span>
+                        <a class="button2"
+                           ng-class="{'button2--danger': !showDelete, 'button2--icon-only': !showDelete}"
+                           ng-click="showDelete = !showDelete"
+                           title="{{showDelete ? 'Cancel delete' : 'Delete tag'}}">
+                            <svg ng-hide="showDelete" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                                <polyline points="2.5 4.2 13.5 4.2"/>
+                                <path d="M5.8 4.2V2.6h4.4v1.6"/>
+                                <path d="M4 4.2l.8 9.2h6.4l.8-9.2"/>
+                                <line x1="6.6" y1="6.6" x2="6.8" y2="11"/>
+                                <line x1="9.4" y1="6.6" x2="9.2" y2="11"/>
+                            </svg>
+                            <span ng-show="showDelete">No</span>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- PANE: SAVED -->
+            <div ng-if="activeTab == 'saved'" class="manage__pane">
+                <div class="organize__section-head">
+                    <h2>Saved bookmarks</h2>
+                    <div class="manage__saved-toolbar">
+                        <input type="text"
+                               class="manage__saved-search"
+                               ng-model="savedSearch"
+                               placeholder="Filter saved articles..."/>
+                        <a class="button2"
+                           ng-click="exportSavedMarkdown()"
+                           ng-class="{'button2--inactive': savedArticles.length == 0}">
+                            Export .md
+                        </a>
+                    </div>
+                </div>
+                
+                <div ng-if="!savedLoading && savedArticles.length == 0" class="organize__empty">
+                    No saved articles yet. Click Save on any story while reading to keep it in your archive.
+                </div>
+                
+                <div ng-if="savedArticles.length > 0 && filteredSavedArticles().length == 0" class="organize__empty">
+                    No saved articles match "{{savedSearch}}".
+                </div>
+                
+                <div ng-repeat="art in filteredSavedArticles() track by art.id" class="manage__saved-row  js-external-link">
+                    <div class="manage__saved-top">
+                        <div class="manage__saved-meta">
+                            <strong>{{art.feed ? art.feed.title : art.feedUrl}}</strong>
+                            <span>&middot; {{art.formattedDate}}</span>
+                            <span>&middot; {{art.readingTime}} min read</span>
+                            <span ng-repeat="tag in art.tags" class="article__tag-item  article__tag-item--xs" ng-style="tag.colorStyle">{{tag.name}}</span>
+                        </div>
+                        <div class="manage__saved-actions">
+                            <a class="button2" ng-href="{{art.link}}">Open</a>
+                            <a class="button2" ng-click="startEditSavedNote(art)">{{art.note ? 'Edit note' : 'Add note'}}</a>
+                            <a class="button2  button2--danger" ng-click="unsaveArticle(art)">Unsave</a>
+                        </div>
+                    </div>
+                    <div class="manage__saved-title">
+                        <a ng-href="{{art.link}}">{{art.title}}</a>
+                    </div>
+                    <div ng-if="art.excerpt" class="manage__saved-excerpt">{{art.excerpt}}</div>
+                    <div ng-if="art.note && !art._editingNote" class="manage__saved-note">
+                        <span class="manage__saved-note-label">Note:</span> {{art.note}}
+                    </div>
+                    <div ng-if="art._editingNote" class="article__note-editor">
+                        <textarea class="article__note-input" ng-model="art._noteDraft" rows="2" placeholder="Add a marginal note..."></textarea>
+                        <div class="article__note-editor-actions">
+                            <button type="button" class="inputty" ng-click="saveSavedNote(art)">Save note</button>
+                            <a class="button2" ng-click="clearSavedNote(art)">Clear</a>
+                            <a class="button2" ng-click="cancelEditSavedNote(art)">Cancel</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- PANE: PORTABILITY & BACKUP -->
+            <div ng-if="activeTab == 'portability'" class="manage__pane">
+                <div class="organize__section-head">
+                    <h2>Portability &amp; Backup</h2>
+                    <span class="organize__section-hint">Export open files anytime or restore a snapshot</span>
+                </div>
+                
+                <div class="organize__portability-list">
+                    <div class="organize__portability-row">
+                        <div class="organize__portability-info">
+                            <div class="organize__portability-title">OPML 2.0 subscriptions</div>
+                            <div class="organize__portability-hint">Standard XML compatible with NetNewsWire, Feedly, and classic Sputnik.</div>
+                        </div>
+                        <div class="organize__portability-actions">
+                            <a class="button2" ng-click="openImportOpml()">Import</a>
+                            <a class="button2" ng-click="exportOpml()" ng-class="{'button2--inactive': feedsCount == 0}">Export</a>
+                        </div>
+                    </div>
+                    
+                    <div class="organize__portability-row">
+                        <div class="organize__portability-info">
+                            <div class="organize__portability-title">Saved reading digest</div>
+                            <div class="organize__portability-hint">Download {{stats.totalSaved || 0}} saved articles and your marginal notes as Markdown.</div>
+                        </div>
+                        <div class="organize__portability-actions">
+                            <a class="button2" ng-click="exportSavedMarkdown()">Export .md</a>
+                        </div>
+                    </div>
+                    
+                    <div class="organize__portability-row">
+                        <div class="organize__portability-info">
+                            <div class="organize__portability-title">Full workspace snapshot</div>
+                            <div class="organize__portability-hint">Backup or restore folders, feeds, read state, notes, and preferences.</div>
+                        </div>
+                        <div class="organize__portability-actions">
+                            <a class="button2" ng-click="openRestoreSnapshot()">Restore</a>
+                            <a class="button2" ng-click="exportWorkspaceSnapshot()">JSON</a>
+                        </div>
+                    </div>
+                    
+                    <div class="organize__portability-row">
+                        <div class="organize__portability-info">
+                            <div class="organize__portability-title">Sample editorial library</div>
+                            <div class="organize__portability-hint">Reset workspace back to the starter Sputnik editorial edition.</div>
+                        </div>
+                        <div class="organize__portability-actions">
+                            <a class="button2" ng-click="loadSampleLibrary()">Load / Reset</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
         </div>
-        
     </div>
     </div>
     

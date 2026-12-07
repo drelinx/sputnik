@@ -59,6 +59,50 @@ function initSputnikConfig() {
         setUserConfProperty('keepTaggedArticlesForever', true);
     }
     
+    if (userConf.keepSavedArticlesForever === undefined) {
+        setUserConfProperty('keepSavedArticlesForever', true);
+    }
+    
+    if (userConf.autoUpdateOnStartup === undefined) {
+        setUserConfProperty('autoUpdateOnStartup', false);
+    }
+    if (userConf.readingSurface === undefined) {
+        setUserConfProperty('readingSurface', 'paper');
+    }
+    if (userConf.readingTypeface === undefined) {
+        setUserConfProperty('readingTypeface', 'serif');
+    }
+    if (userConf.readingFontSize === undefined) {
+        setUserConfProperty('readingFontSize', 'm');
+    }
+    if (userConf.readingWidth === undefined) {
+        setUserConfProperty('readingWidth', 'm');
+    }
+    if (userConf.openingDropCaps === undefined) {
+        setUserConfProperty('openingDropCaps', false);
+    }
+    if (userConf.streamViewMode === undefined) {
+        setUserConfProperty('streamViewMode', 'split');
+    }
+    if (userConf.streamExcerpts === undefined) {
+        setUserConfProperty('streamExcerpts', true);
+    }
+    if (userConf.streamThumbnails === undefined) {
+        setUserConfProperty('streamThumbnails', true);
+    }
+    if (userConf.collapsedCategories === undefined) {
+        setUserConfProperty('collapsedCategories', {});
+    }
+    if (userConf.keepReadArticlesInList === undefined) {
+        setUserConfProperty('keepReadArticlesInList', true);
+    }
+    if (userConf.customSurfaceBg === undefined) {
+        setUserConfProperty('customSurfaceBg', '#f3efe6');
+    }
+    if (userConf.customSurfaceFg === undefined) {
+        setUserConfProperty('customSurfaceFg', '#2b2623');
+    }
+    
     return  {
         get version() {
             return gui.App.manifest.version;
@@ -113,5 +157,93 @@ function initSputnikConfig() {
         set keepTaggedArticlesForever(value) {
             setUserConfProperty('keepTaggedArticlesForever', value);
         },
+        get keepSavedArticlesForever() {
+            return userConf.keepSavedArticlesForever;
+        },
+        set keepSavedArticlesForever(value) {
+            setUserConfProperty('keepSavedArticlesForever', value);
+        },
+        get autoUpdateOnStartup() {
+            return Boolean(userConf.autoUpdateOnStartup);
+        },
+        set autoUpdateOnStartup(value) {
+            setUserConfProperty('autoUpdateOnStartup', Boolean(value));
+        },
+        get readingSurface() {
+            return userConf.readingSurface;
+        },
+        set readingSurface(value) {
+            setUserConfProperty('readingSurface', value);
+        },
+        get readingTypeface() {
+            return userConf.readingTypeface;
+        },
+        set readingTypeface(value) {
+            setUserConfProperty('readingTypeface', value);
+        },
+        get readingFontSize() {
+            return userConf.readingFontSize;
+        },
+        set readingFontSize(value) {
+            setUserConfProperty('readingFontSize', value);
+        },
+        get readingWidth() {
+            return userConf.readingWidth;
+        },
+        set readingWidth(value) {
+            setUserConfProperty('readingWidth', value);
+        },
+        get openingDropCaps() {
+            return userConf.openingDropCaps;
+        },
+        set openingDropCaps(value) {
+            setUserConfProperty('openingDropCaps', value);
+        },
+        get streamViewMode() {
+            var m = userConf.streamViewMode;
+            if (m === 'split' || m === 'magazine' || m === 'headlines') {
+                return m;
+            }
+            return m === 'compact' ? 'headlines' : 'split';
+        },
+        set streamViewMode(value) {
+            setUserConfProperty('streamViewMode', value);
+        },
+        get streamExcerpts() {
+            return userConf.streamExcerpts;
+        },
+        set streamExcerpts(value) {
+            setUserConfProperty('streamExcerpts', value);
+        },
+        get streamThumbnails() {
+            return userConf.streamThumbnails;
+        },
+        set streamThumbnails(value) {
+            setUserConfProperty('streamThumbnails', value);
+        },
+        get collapsedCategories() {
+            return userConf.collapsedCategories || {};
+        },
+        set collapsedCategories(value) {
+            setUserConfProperty('collapsedCategories', value || {});
+        },
+        get keepReadArticlesInList() {
+            return userConf.keepReadArticlesInList !== false;
+        },
+        set keepReadArticlesInList(value) {
+            setUserConfProperty('keepReadArticlesInList', Boolean(value));
+        },
+        get customSurfaceBg() {
+            return userConf.customSurfaceBg || '#f3efe6';
+        },
+        set customSurfaceBg(value) {
+            setUserConfProperty('customSurfaceBg', value || '#f3efe6');
+        },
+        get customSurfaceFg() {
+            return userConf.customSurfaceFg || '#2b2623';
+        },
+        set customSurfaceFg(value) {
+            setUserConfProperty('customSurfaceFg', value || '#2b2623');
+        }
     };
 }

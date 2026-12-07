@@ -55,6 +55,25 @@ function scheduleSave() {
     }, 150);
 }
 
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+function purgeExpiredTrash() {
+    const cutoff = Date.now() - SEVEN_DAYS_MS;
+    const before = store.articles.length;
+    store.articles = store.articles.filter((doc) => {
+        if (doc.isDeleted && typeof doc.deletedAt === 'number' && doc.deletedAt <= cutoff) {
+            return false;
+        }
+        return true;
+    });
+    if (store.articles.length !== before) {
+        scheduleSave();
+    }
+}
+
+purgeExpiredTrash();
+setInterval(purgeExpiredTrash, 60 * 60 * 1000);
+
 function generateId() {
     return crypto.randomBytes(8).toString('hex');
 }
@@ -354,6 +373,100 @@ app.post('/api/feed/scout', async (req, res) => {
     }
 });
 
+app.post('/api/feed/health', async (req, res) => {
+    const rawUrl = (req.body && req.body.url) ? String(req.body.url).trim() : '';
+    const checkedAt = Date.now();
+    if (!rawUrl) {
+        return res.status(400).json({ error: 'Feed URL required' });
+    }
+    if (rawUrl.indexOf('sample://') === 0) {
+        return res.json({
+            url: rawUrl,
+            status: 'offline',
+            code: 'offline',
+            label: 'Offline edition',
+            detail: 'Built-in sample feed (local)',
+            checkedAt
+        });
+    }
+
+    let buf;
+    try {
+        buf = await fetchUrlBuffer(rawUrl, 12000);
+    } catch (err) {
+        const code = err.code || 'unknownError';
+        let label = 'Error';
+        let detail = err.message || 'Failed to reach feed';
+        if (code === '404') {
+            label = '404 Not Found';
+            detail = 'Server returned HTTP 404';
+        } else if (code === 'ETIMEDOUT') {
+            label = 'Timed out';
+            detail = 'Feed server did not respond in time';
+        } else if (code === 'ENOTFOUND' || code === 'ECONNREFUSED' || code === 'EAI_AGAIN') {
+            label = 'Offline / Unreachable';
+            detail = 'Could not reach host (' + code + ')';
+        } else if (err.message && err.message.indexOf('HTTP ') === 0) {
+            label = err.message;
+            detail = 'Server returned ' + err.message;
+        }
+        return res.json({
+            url: rawUrl,
+            status: 'dead',
+            code,
+            label,
+            detail,
+            checkedAt
+        });
+    }
+
+    try {
+        const parsed = await parseFeedBuffer(buf);
+        const articles = Array.isArray(parsed && parsed.articles) ? parsed.articles : [];
+        let latestPubTime = null;
+        for (const art of articles) {
+            if (art && art.pubDate) {
+                const t = new Date(art.pubDate).getTime();
+                if (Number.isFinite(t) && (latestPubTime === null || t > latestPubTime)) {
+                    latestPubTime = t;
+                }
+            }
+        }
+        const ninetyDaysAgo = checkedAt - (90 * 24 * 60 * 60 * 1000);
+        if (articles.length === 0 || (latestPubTime !== null && latestPubTime < ninetyDaysAgo)) {
+            return res.json({
+                url: rawUrl,
+                status: 'dormant',
+                code: 'dormant',
+                label: 'Dormant',
+                detail: articles.length === 0 ? 'Feed reachable, 0 items' : 'Reachable, no posts in 90+ days',
+                itemCount: articles.length,
+                latestPubTime,
+                checkedAt
+            });
+        }
+        return res.json({
+            url: rawUrl,
+            status: 'healthy',
+            code: '200',
+            label: 'Healthy',
+            detail: articles.length + ' items reachable',
+            itemCount: articles.length,
+            latestPubTime,
+            checkedAt
+        });
+    } catch (parseErr) {
+        return res.json({
+            url: rawUrl,
+            status: 'dead',
+            code: 'parseError',
+            label: 'Invalid feed',
+            detail: 'URL responded, but XML is not valid RSS/Atom',
+            checkedAt
+        });
+    }
+});
+
 app.post('/api/favicon', async (req, res) => {
     const { siteUrl, feedUrl } = req.body || {};
     if (!siteUrl || !feedUrl) {
@@ -483,33 +596,74 @@ app.post('/api/articles/digest', (req, res) => {
 });
 
 app.post('/api/articles/query', (req, res) => {
+    purgeExpiredTrash();
     let { feedUrls, from, to, options } = req.body || {};
     if (!Array.isArray(feedUrls)) {
         feedUrls = feedUrls ? [feedUrls] : [];
     }
     const urlSet = new Set(feedUrls);
-    const tagId = options && options.tagId;
+    const opts = options || {};
+    const tagId = opts.tagId;
+    const onlyUnread = Boolean(opts.onlyUnread);
+    const onlySaved = Boolean(opts.onlySaved);
+    const onlyDeleted = Boolean(opts.onlyDeleted);
+    const sinceTime = typeof opts.sinceTime === 'number' ? opts.sinceTime : null;
+    const search = opts.search ? String(opts.search).trim().toLowerCase() : '';
 
     const docs = store.articles.filter((doc) => {
-        if (!urlSet.has(doc.feedUrl)) {
+        if (onlyDeleted) {
+            if (!doc.isDeleted) {
+                return false;
+            }
+        } else {
+            if (doc.isDeleted) {
+                return false;
+            }
+        }
+        if (urlSet.size > 0 && !opts.allFeeds && !urlSet.has(doc.feedUrl)) {
+            return false;
+        }
+        if (urlSet.size === 0 && !opts.allFeeds) {
             return false;
         }
         if (tagId && (!Array.isArray(doc.tags) || !doc.tags.includes(tagId))) {
             return false;
         }
+        if (onlyUnread && doc.isRead) {
+            return false;
+        }
+        if (onlySaved && !doc.isSaved) {
+            return false;
+        }
+        if (sinceTime !== null && doc.pubTime < sinceTime) {
+            return false;
+        }
+        if (search) {
+            const hay = ((doc.title || '') + ' ' + (doc.content || '').replace(/<[^>]+>/g, ' ') + ' ' + (doc.note || '') + ' ' + (doc.feedUrl || '')).toLowerCase();
+            if (!hay.includes(search)) {
+                return false;
+            }
+        }
         return true;
     });
 
-    docs.sort((a, b) => b.pubTime - a.pubTime);
+    if (onlyDeleted) {
+        docs.sort((a, b) => (b.deletedAt || b.pubTime) - (a.deletedAt || a.pubTime));
+    } else {
+        docs.sort((a, b) => b.pubTime - a.pubTime);
+    }
+
+    const sliceFrom = typeof from === 'number' ? from : 0;
+    const sliceTo = typeof to === 'number' ? to : docs.length;
 
     let unreadBefore = 0;
     let unreadAfter = 0;
     let countMode = 'before';
     for (let i = 0; i < docs.length; i += 1) {
-        if (i === from) {
+        if (i === sliceFrom) {
             countMode = 'gap';
         }
-        if (i === to) {
+        if (i === sliceTo) {
             countMode = 'after';
         }
         if (countMode === 'before' && !docs[i].isRead) {
@@ -521,7 +675,7 @@ app.post('/api/articles/query', (req, res) => {
     }
 
     res.json({
-        articles: docs.slice(from, to),
+        articles: docs.slice(sliceFrom, sliceTo),
         numAll: docs.length,
         unreadBefore,
         unreadAfter
@@ -539,23 +693,313 @@ app.post('/api/articles/read-state', (req, res) => {
     res.json({ ok: true });
 });
 
-app.post('/api/articles/mark-all-read', (req, res) => {
-    const feedUrls = Array.isArray(req.body && req.body.feedUrls) ? req.body.feedUrls : [];
-    const urlSet = new Set(feedUrls);
+app.post('/api/articles/save-state', (req, res) => {
+    const { guid, isSaved } = req.body || {};
+    let updated = null;
     for (const doc of store.articles) {
-        if (urlSet.has(doc.feedUrl) && !doc.isRead) {
-            doc.isRead = true;
+        if (doc.guid === guid) {
+            doc.isSaved = Boolean(isSaved);
+            doc.savedAt = doc.isSaved ? Date.now() : null;
+            updated = doc;
         }
     }
     scheduleSave();
+    res.json({ ok: true, article: updated });
+});
+
+app.post('/api/articles/note', (req, res) => {
+    const { guid, note } = req.body || {};
+    const cleanNote = note ? String(note).trim() : '';
+    let updated = null;
+    for (const doc of store.articles) {
+        if (doc.guid === guid) {
+            if (cleanNote) {
+                doc.note = cleanNote;
+            } else {
+                delete doc.note;
+            }
+            updated = doc;
+        }
+    }
+    scheduleSave();
+    res.json({ ok: true, article: updated });
+});
+
+app.get('/api/articles/stats', (req, res) => {
+    purgeExpiredTrash();
+    const sinceTime = Date.now() - (30 * 60 * 60 * 1000);
+    const byFeed = {};
+    let totalArticles = 0;
+    let totalUnread = 0;
+    let totalSaved = 0;
+    let totalDeleted = 0;
+    let todayCount = 0;
+
+    for (const doc of store.articles) {
+        if (doc.isDeleted) {
+            totalDeleted += 1;
+            continue;
+        }
+        totalArticles += 1;
+        if (!byFeed[doc.feedUrl]) {
+            byFeed[doc.feedUrl] = { total: 0, unread: 0 };
+        }
+        byFeed[doc.feedUrl].total += 1;
+        if (!doc.isRead) {
+            totalUnread += 1;
+            byFeed[doc.feedUrl].unread += 1;
+        }
+        if (doc.isSaved) {
+            totalSaved += 1;
+        }
+        if (doc.pubTime >= sinceTime) {
+            todayCount += 1;
+        }
+    }
+
+    res.json({
+        byFeed,
+        totalArticles,
+        totalUnread,
+        totalSaved,
+        totalDeleted,
+        todayCount
+    });
+});
+
+app.get('/api/articles/detailed-stats', (req, res) => {
+    purgeExpiredTrash();
+    const now = Date.now();
+    const cut24h = now - (24 * 60 * 60 * 1000);
+    const cut7d = now - (7 * 24 * 60 * 60 * 1000);
+    const cut30d = now - (30 * 24 * 60 * 60 * 1000);
+
+    const byFeed = {};
+    const byTagId = {};
+    let totalArticles = 0;
+    let totalRead = 0;
+    let totalUnread = 0;
+    let totalSaved = 0;
+    let totalNotes = 0;
+    let totalTaggedArticles = 0;
+    let totalWithImages = 0;
+    let totalAudio = 0;
+    let totalAbandoned = 0;
+    let totalDeleted = 0;
+    let totalWords = 0;
+    let unreadWords = 0;
+    let last24h = 0;
+    let last7d = 0;
+    let last30d = 0;
+    let oldestPubTime = null;
+    let newestPubTime = null;
+
+    for (const doc of store.articles) {
+        if (doc.isDeleted) {
+            totalDeleted += 1;
+            continue;
+        }
+        totalArticles += 1;
+        const pubTime = Number(doc.pubTime) || 0;
+        if (pubTime > 0) {
+            if (oldestPubTime === null || pubTime < oldestPubTime) {
+                oldestPubTime = pubTime;
+            }
+            if (newestPubTime === null || pubTime > newestPubTime) {
+                newestPubTime = pubTime;
+            }
+        }
+        if (pubTime >= cut24h) last24h += 1;
+        if (pubTime >= cut7d) last7d += 1;
+        if (pubTime >= cut30d) last30d += 1;
+
+        const plain = String(doc.content || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+        const words = plain ? plain.split(/\s+/).length : 0;
+        const hasImage = /<img[^>]+src=["'][^"']+["']/i.test(String(doc.content || ''));
+        const hasAudio = Array.isArray(doc.enclosures) && doc.enclosures.some((e) => e && e.url && e.type === 'audio/mpeg');
+        const hasNote = Boolean(doc.note && String(doc.note).trim());
+        const docTags = Array.isArray(doc.tags) ? doc.tags : [];
+
+        totalWords += words;
+        if (doc.isRead) {
+            totalRead += 1;
+        } else {
+            totalUnread += 1;
+            unreadWords += words;
+        }
+        if (doc.isSaved) totalSaved += 1;
+        if (hasNote) totalNotes += 1;
+        if (docTags.length > 0) totalTaggedArticles += 1;
+        if (hasImage) totalWithImages += 1;
+        if (hasAudio) totalAudio += 1;
+        if (doc.isAbandoned) totalAbandoned += 1;
+
+        for (const tid of docTags) {
+            byTagId[tid] = (byTagId[tid] || 0) + 1;
+        }
+
+        if (!byFeed[doc.feedUrl]) {
+            byFeed[doc.feedUrl] = {
+                total: 0,
+                read: 0,
+                unread: 0,
+                saved: 0,
+                notes: 0,
+                tagged: 0,
+                withImages: 0,
+                last7d: 0,
+                totalWords: 0,
+                latestPubTime: null,
+                oldestPubTime: null
+            };
+        }
+        const f = byFeed[doc.feedUrl];
+        f.total += 1;
+        if (doc.isRead) f.read += 1;
+        else f.unread += 1;
+        if (doc.isSaved) f.saved += 1;
+        if (hasNote) f.notes += 1;
+        if (docTags.length > 0) f.tagged += 1;
+        if (hasImage) f.withImages += 1;
+        if (pubTime >= cut7d) f.last7d += 1;
+        f.totalWords += words;
+        if (pubTime > 0) {
+            if (f.latestPubTime === null || pubTime > f.latestPubTime) f.latestPubTime = pubTime;
+            if (f.oldestPubTime === null || pubTime < f.oldestPubTime) f.oldestPubTime = pubTime;
+        }
+    }
+
+    let dbSize = 0;
+    if (fs.existsSync(articlesDbFile)) {
+        dbSize = fs.statSync(articlesDbFile).size;
+    } else {
+        dbSize = Buffer.byteLength(JSON.stringify(store), 'utf8');
+    }
+
+    // 14-day daily publication cadence (oldest -> today)
+    const dayMs = 24 * 60 * 60 * 1000;
+    const todayStart = new Date(now);
+    todayStart.setHours(0, 0, 0, 0);
+    const todayStartMs = todayStart.getTime();
+    const dailyVolume14d = [];
+    for (let i = 13; i >= 0; i -= 1) {
+        const start = todayStartMs - (i * dayMs);
+        const end = start + dayMs;
+        const d = new Date(start);
+        const label = (d.getMonth() + 1) + '/' + d.getDate();
+        let count = 0;
+        for (const doc of store.articles) {
+            if (!doc.isDeleted && doc.pubTime >= start && doc.pubTime < end) {
+                count += 1;
+            }
+        }
+        dailyVolume14d.push({ label, count, start });
+    }
+
+    res.json({
+        totalArticles,
+        totalRead,
+        totalUnread,
+        totalSaved,
+        totalNotes,
+        totalTaggedArticles,
+        totalWithImages,
+        totalAudio,
+        totalAbandoned,
+        totalDeleted,
+        totalTags: store.tags.length,
+        totalWords,
+        unreadWords,
+        avgWordsPerArticle: totalArticles > 0 ? Math.round(totalWords / totalArticles) : 0,
+        last24h,
+        last7d,
+        last30d,
+        oldestPubTime,
+        newestPubTime,
+        dbSize,
+        byFeed,
+        byTagId,
+        dailyVolume14d
+    });
+});
+
+app.post('/api/articles/delete', (req, res) => {
+    const { guid, isDeleted } = req.body || {};
+    const deletedFlag = isDeleted !== false;
+    let updated = null;
+    for (const doc of store.articles) {
+        if (doc.guid === guid) {
+            doc.isDeleted = deletedFlag;
+            doc.deletedAt = deletedFlag ? Date.now() : null;
+            updated = doc;
+        }
+    }
+    scheduleSave();
+    res.json({ ok: true, article: updated });
+});
+
+app.post('/api/articles/delete-forever', (req, res) => {
+    const { guid } = req.body || {};
+    store.articles = store.articles.filter((doc) => doc.guid !== guid);
+    scheduleSave();
     res.json({ ok: true });
+});
+
+app.post('/api/articles/empty-trash', (req, res) => {
+    const before = store.articles.length;
+    store.articles = store.articles.filter((doc) => !doc.isDeleted);
+    const numRemoved = before - store.articles.length;
+    if (numRemoved > 0) {
+        scheduleSave();
+    }
+    res.json({ ok: true, numRemoved });
+});
+
+app.post('/api/articles/clean', (req, res) => {
+    const feedUrls = Array.isArray(req.body && req.body.feedUrls) ? req.body.feedUrls : [];
+    const olderThanTime = (req.body && typeof req.body.olderThanTime === 'number') ? req.body.olderThanTime : null;
+    const urlSet = new Set(feedUrls);
+    const now = Date.now();
+    let cleanedCount = 0;
+    for (const doc of store.articles) {
+        if (!doc.isDeleted && urlSet.has(doc.feedUrl)) {
+            if (olderThanTime === null || doc.pubTime < olderThanTime) {
+                doc.isDeleted = true;
+                doc.deletedAt = now;
+                cleanedCount += 1;
+            }
+        }
+    }
+    if (cleanedCount > 0) {
+        scheduleSave();
+    }
+    res.json({ ok: true, cleanedCount });
+});
+
+app.post('/api/articles/mark-all-read', (req, res) => {
+    const feedUrls = Array.isArray(req.body && req.body.feedUrls) ? req.body.feedUrls : [];
+    const olderThanTime = (req.body && typeof req.body.olderThanTime === 'number') ? req.body.olderThanTime : null;
+    const urlSet = new Set(feedUrls);
+    let updatedCount = 0;
+    for (const doc of store.articles) {
+        if (!doc.isDeleted && urlSet.has(doc.feedUrl) && !doc.isRead) {
+            if (olderThanTime === null || doc.pubTime < olderThanTime) {
+                doc.isRead = true;
+                updatedCount += 1;
+            }
+        }
+    }
+    if (updatedCount > 0) {
+        scheduleSave();
+    }
+    res.json({ ok: true, updatedCount });
 });
 
 app.get('/api/articles/unread-count', (req, res) => {
     const feedUrl = req.query.feedUrl;
     let count = 0;
     for (const doc of store.articles) {
-        if (doc.feedUrl === feedUrl && !doc.isRead) {
+        if (doc.feedUrl === feedUrl && !doc.isRead && !doc.isDeleted) {
             count += 1;
         }
     }
@@ -570,11 +1014,13 @@ app.post('/api/articles/remove-for-feed', (req, res) => {
 });
 
 app.post('/api/articles/remove-older-than', (req, res) => {
-    const { time, leaveTagged } = req.body || {};
+    const { time, leaveTagged, leaveSaved } = req.body || {};
+    const keepSaved = leaveSaved === undefined ? true : Boolean(leaveSaved);
     const beforeLen = store.articles.length;
     store.articles = store.articles.filter((doc) => {
-        const shouldRemove = doc.isAbandoned && doc.pubTime < time &&
-            (!leaveTagged || !Array.isArray(doc.tags) || doc.tags.length === 0);
+        const shouldRemove = !doc.isDeleted && doc.isAbandoned && doc.pubTime < time &&
+            (!leaveTagged || !Array.isArray(doc.tags) || doc.tags.length === 0) &&
+            (!keepSaved || !doc.isSaved);
         return !shouldRemove;
     });
     const numRemoved = beforeLen - store.articles.length;
@@ -594,6 +1040,157 @@ app.get('/api/articles/db-size', (req, res) => {
     res.json({ size });
 });
 
+app.get('/api/articles/export-all', (req, res) => {
+    res.json({
+        articles: store.articles,
+        tags: store.tags
+    });
+});
+
+app.post('/api/workspace/restore', (req, res) => {
+    const { articles, tags } = req.body || {};
+    if (!Array.isArray(articles) || !Array.isArray(tags)) {
+        return res.status(400).json({ error: 'Invalid workspace payload' });
+    }
+    store = {
+        articles: articles,
+        tags: tags
+    };
+    scheduleSave();
+    res.json({ ok: true });
+});
+
+app.post('/api/workspace/seed-sample', (req, res) => {
+    const now = Date.now();
+    const hour = 60 * 60 * 1000;
+    const sampleTags = [
+        { _id: 'sample-tag-radio', type: 'tag', name: 'Telemetry', colorIndex: 0 },
+        { _id: 'sample-tag-design', type: 'tag', name: 'Typography', colorIndex: 1 },
+        { _id: 'sample-tag-systems', type: 'tag', name: 'Local-First', colorIndex: 2 }
+    ];
+    const sampleFeeds = [
+        { url: 'sample://apogeereview.example.org/rss.xml', siteUrl: 'https://apogeereview.example.org', title: 'Apogee Review', category: 'Science & Space', paused: false, lastChecked: now },
+        { url: 'sample://highlatitude.example.org/feed.xml', siteUrl: 'https://highlatitude.example.org', title: 'High Latitude Notes', category: 'Science & Space', paused: false, lastChecked: now },
+        { url: 'sample://colophongrid.example.org/rss.xml', siteUrl: 'https://colophongrid.example.org', title: 'Colophon & Grid', category: 'Design & Type', paused: false, lastChecked: now },
+        { url: 'sample://formwerk.example.org/feed.xml', siteUrl: 'https://formwerk.example.org', title: 'Formwerk Studio', category: 'Design & Type', paused: false, lastChecked: now },
+        { url: 'sample://quietsystems.example.org/rss.xml', siteUrl: 'https://quietsystems.example.org', title: 'Quiet Systems', category: 'Engineering', paused: false, lastChecked: now },
+        { url: 'sample://bytewise.example.org/feed.xml', siteUrl: 'https://bytewise.example.org', title: 'Bytewise Journal', category: 'Engineering', paused: false, lastChecked: now }
+    ];
+    const sampleArticles = [
+        {
+            _id: generateId(),
+            feedUrl: 'sample://apogeereview.example.org/rss.xml',
+            link: 'https://apogeereview.example.org/quiet-band',
+            guid: 'sample-apogee-1',
+            title: 'Listening to the Quiet Band: How High-Desert Arrays Still Track Deep-Space Signals',
+            content: '<p>Seven decades after the first orbital radio beep crossed the night sky, modern interferometers trade brute transmitter power for mathematical patience and cold aluminum.</p><p>Across arid plateaus far from terrestrial interference, cryogenic receivers listen at microkelvin thresholds for whispers emitted billions of kilometers away. Every pulse is timestamped by hydrogen masers and correlated across continents.</p><blockquote>Patience in signal processing means waiting longer so noise cancels itself out while the carrier quietly emerges.</blockquote><p>What remains remarkable is how much of this instrumentation still relies on deterministic timing buses and carefully shielded analog front-ends.</p>',
+            pubTime: now - 2 * hour,
+            isRead: false,
+            isAbandoned: false,
+            isSaved: true,
+            savedAt: now - hour,
+            tags: ['sample-tag-radio'],
+            note: 'Great overview of hydrogen maser timing and cryogenic receiver front-ends.'
+        },
+        {
+            _id: generateId(),
+            feedUrl: 'sample://colophongrid.example.org/rss.xml',
+            link: 'https://colophongrid.example.org/optical-sizing',
+            guid: 'sample-colophon-1',
+            title: 'Optical Sizing and the Return of Honest Reading Measures on the Web',
+            content: '<p>Why letterpress punchcutters never scaled a single outline from footnote to headline—and how variable axes bring optical discipline back to long-form digital reading.</p><p>When a reader sits with a twelve-minute essay, line measure, vertical rhythm, and contrast ratio determine fatigue far earlier than decorative chrome ever could.</p>',
+            pubTime: now - 4 * hour,
+            isRead: false,
+            isAbandoned: false,
+            isSaved: false,
+            tags: ['sample-tag-design']
+        },
+        {
+            _id: generateId(),
+            feedUrl: 'sample://quietsystems.example.org/rss.xml',
+            link: 'https://quietsystems.example.org/local-first-reading',
+            guid: 'sample-quiet-1',
+            title: 'Local-First Readers and the Quiet Economics of Small Servers',
+            content: '<p>Moving reading state, search indexes, and bookmarks closer to the reader shrinks server complexity while making every keyboard shortcut instantaneous.</p><p>By treating OPML subscriptions and Markdown digests as plain portable files, users retain full custody of their reading archive across decades.</p>',
+            pubTime: now - 6 * hour,
+            isRead: false,
+            isAbandoned: false,
+            isSaved: true,
+            savedAt: now - 2 * hour,
+            tags: ['sample-tag-systems'],
+            note: 'Remember to test OPML 2.0 round-trip export.'
+        },
+        {
+            _id: generateId(),
+            feedUrl: 'sample://formwerk.example.org/feed.xml',
+            link: 'https://formwerk.example.org/single-purpose-instruments',
+            guid: 'sample-formwerk-1',
+            title: 'One Vermilion Dial: Designing Single-Purpose Instruments After a Decade of Glass',
+            content: '<p>Why industrial studios are returning to knurled aluminum, physical detents, and focused task tools that never beg for attention.</p><p>A clear boundary between navigation and reading lets the eye settle immediately on what matters.</p>',
+            pubTime: now - 9 * hour,
+            isRead: false,
+            isAbandoned: false,
+            isSaved: false,
+            tags: ['sample-tag-design']
+        },
+        {
+            _id: generateId(),
+            feedUrl: 'sample://highlatitude.example.org/feed.xml',
+            link: 'https://highlatitude.example.org/polar-observatory',
+            guid: 'sample-highlat-1',
+            title: 'Winter Calibration Logs from the 78th Parallel Observatory',
+            content: '<p>Field engineers document three months of auroral radio backscatter measurements during polar night, relying on low-power serial telemetry and local disk buffers.</p>',
+            pubTime: now - 27 * hour,
+            isRead: true,
+            isAbandoned: false,
+            isSaved: false,
+            tags: ['sample-tag-radio']
+        },
+        {
+            _id: generateId(),
+            feedUrl: 'sample://bytewise.example.org/feed.xml',
+            link: 'https://bytewise.example.org/portable-archives',
+            guid: 'sample-bytewise-1',
+            title: 'Why Plain XML and Markdown Outlive Every Cloud Reader',
+            content: '<p>Formats built from human-readable text survive platform shifts effortlessly. Ten years later, an OPML outline from 2013 still imports cleanly.</p>',
+            pubTime: now - 36 * hour,
+            isRead: false,
+            isAbandoned: false,
+            isSaved: true,
+            savedAt: now - 5 * hour,
+            tags: ['sample-tag-systems']
+        }
+    ];
+
+    store = {
+        articles: sampleArticles,
+        tags: sampleTags
+    };
+    scheduleSave();
+    res.json({
+        categories: ['Science & Space', 'Design & Type', 'Engineering'],
+        feeds: sampleFeeds
+    });
+});
+
+const TAG_PALETTE_SIZE = 10;
+
+function pickNextTagColorIndex(existingTags) {
+    const counts = new Array(TAG_PALETTE_SIZE).fill(0);
+    for (const t of existingTags) {
+        if (typeof t.colorIndex === 'number' && t.colorIndex >= 0) {
+            counts[t.colorIndex % TAG_PALETTE_SIZE] += 1;
+        }
+    }
+    let bestIdx = 0;
+    for (let i = 1; i < TAG_PALETTE_SIZE; i += 1) {
+        if (counts[i] < counts[bestIdx]) {
+            bestIdx = i;
+        }
+    }
+    return bestIdx;
+}
+
 // Tags
 app.get('/api/tags', (req, res) => {
     const sorted = store.tags.slice().sort((a, b) => a.name.localeCompare(b.name));
@@ -610,7 +1207,8 @@ app.post('/api/tags', (req, res) => {
         existing = {
             _id: generateId(),
             type: 'tag',
-            name: name
+            name: name,
+            colorIndex: pickNextTagColorIndex(store.tags)
         };
         store.tags.push(existing);
         scheduleSave();

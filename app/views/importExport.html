@@ -9,29 +9,46 @@
     </div>
     
     <div class="column-two">
-    <div class="text">
+    <div class="text scroll">
 
-        <h1>Import</h1>
+        <h1>Import &amp; Export</h1>
         
-        <input id="selectedOpmlPath" type="file" style="display: none;"/>
+        <input id="selectedOpmlPath" type="file" accept=".opml,.xml" style="display: none;"/>
+        <input id="restoreSnapshotPath" type="file" accept=".json" style="display: none;"/>
         
-        <p>
-            Here you can import to Sputnik your feeds from other news reader.<br/>
-            Simply click button below and select file with feeds you would like to import.
-        </p>
-        <p><button ng-click="openImportDialog()">Select file with feeds</button></p>
+        <div class="settings__section">
+            <h2>OPML Subscriptions</h2>
+            <p>Import feeds from another RSS reader or export your Sputnik subscription list as standard OPML XML.</p>
+            <p>
+                <button ng-click="openImportDialog()">Import OPML file</button>
+                <button ng-show="exportVisible" ng-click="openExportDialog()">Export OPML file</button>
+            </p>
+            <p ng-show="state == 'importFileInvalid'">This file is not valid, I can do nothing with it. Are you sure you picked the right one?</p>
+            <p ng-show="state == 'exportDone'">Done! OPML file has been downloaded.</p>
+        </div>
         
-        <p ng-show="state == 'importFileInvalid'">This file is not valid, I can do nothing with it. Are you sure you picked the right one?</p>
+        <div class="settings__section">
+            <h2>Saved Reading Digest</h2>
+            <p>Download your {{stats.totalSaved || 0}} saved stories and marginal notes as a portable Markdown file.</p>
+            <p><button ng-click="exportSavedMarkdown()">Export saved digest (.md)</button></p>
+            <p ng-show="state == 'markdownDone'">Done! Markdown digest has been downloaded.</p>
+        </div>
         
-        <div ng-show="exportVisible">
-            <h1>Export</h1>
-            
-            <input id="saveOpmlToPath" type="file" style="display: none;" nwsaveas="sputnik-feeds.opml.xml"/>
-            
-            <p>If you want to use your feeds in another application, click button below. All your feeds will be saved (exported) into one file, you can then import this file in other news reader.</p>
-            <p><button ng-click="openExportDialog()">Save my feeds to file</button></p>
-            
-            <p ng-show="state == 'exportDone'">Done! File has been saved on disk.</p>
+        <div class="settings__section">
+            <h2>Full Workspace Snapshot</h2>
+            <p>Backup or restore all folders, feeds, read/saved state, marginal notes, and reading preferences as JSON.</p>
+            <p>
+                <button ng-click="exportWorkspaceSnapshot()">Download JSON backup</button>
+                <button ng-click="openRestoreSnapshotDialog()">Restore JSON backup</button>
+            </p>
+            <p ng-show="state == 'snapshotFileInvalid'">That JSON snapshot file does not appear to be valid.</p>
+            <p ng-show="state == 'snapshotDone'">Done! Workspace backup has been downloaded.</p>
+        </div>
+        
+        <div class="settings__section">
+            <h2>Sample Editorial Library</h2>
+            <p>Load or reset the built-in Sputnik sample feeds, stories, saved items, and marginal notes.</p>
+            <p><button ng-click="loadSampleLibrary()">Load / Reset sample library</button></p>
         </div>
         
     </div>

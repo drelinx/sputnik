@@ -261,7 +261,7 @@ exports.make = function (dbPath) {
         return fs.statSync(dbPath).size;
     }
     
-    function removeOlderThan(time, leaveTagged) {
+    function removeOlderThan(time, leaveTagged, leaveSaved) {
         var deferred = Q.defer();
         
         var query = {
@@ -272,6 +272,9 @@ exports.make = function (dbPath) {
         };
         if (leaveTagged) {
             query.$and.push({ tags: { $exists: false } });
+        }
+        if (leaveSaved) {
+            query.$and.push({ isSaved: { $ne: true } });
         }
         
         db.remove(query, {

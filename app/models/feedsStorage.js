@@ -166,6 +166,12 @@ exports.make = function (dataPath) {
         save();
     }
     
+    function replaceAll(categories, feeds) {
+        model.categories = Array.isArray(categories) ? categories.slice() : [];
+        model.feeds = Array.isArray(feeds) ? feeds.slice() : [];
+        save();
+    }
+    
     return {
         get categories() {
             return model.categories;
@@ -179,5 +185,6 @@ exports.make = function (dataPath) {
         addCategory: addCategory,
         changeCategoryName: changeCategoryName,
         removeCategory: removeCategory,
+        replaceAll: replaceAll
     };
 }

@@ -60,8 +60,24 @@ sputnik.factory('feedsService', function ($rootScope, feedsStorage, opml) {
         return {
             type: 'feed',
             unreadArticlesCount: 0,
+            totalArticlesCount: 0,
             get url() {
                 return feedModel.url;
+            },
+            get siteHost() {
+                try {
+                    return new URL(feedModel.siteUrl || feedModel.url).hostname.replace(/^www\./, '');
+                } catch (e) {
+                    return feedModel.url;
+                }
+            },
+            get initials() {
+                var t = (feedModel.title || 'FD').trim();
+                var words = t.split(/\s+/);
+                if (words.length >= 2) {
+                    return (words[0][0] + words[1][0]).toUpperCase();
+                }
+                return t.slice(0, 2).toUpperCase();
             },
             
             get title() {
@@ -107,12 +123,51 @@ sputnik.factory('feedsService', function ($rootScope, feedsStorage, opml) {
                 }
             },
             
+            get paused() {
+                return Boolean(feedModel.paused);
+            },
+            set paused(value) {
+                feedsStorage.setFeedValue(feedModel.url, 'paused', Boolean(value));
+            },
+            
+            get lastChecked() {
+                return feedModel.lastChecked;
+            },
+            set lastChecked(value) {
+                feedsStorage.setFeedValue(feedModel.url, 'lastChecked', value);
+            },
+            
+            get healthStatus() {
+                return feedModel.healthStatus || (feedModel.url && feedModel.url.indexOf('sample://') === 0 ? 'offline' : 'unknown');
+            },
+            set healthStatus(value) {
+                feedsStorage.setFeedValue(feedModel.url, 'healthStatus', value);
+            },
+            get healthLabel() {
+                return feedModel.healthLabel || (feedModel.url && feedModel.url.indexOf('sample://') === 0 ? 'Offline edition' : 'Not checked');
+            },
+            set healthLabel(value) {
+                feedsStorage.setFeedValue(feedModel.url, 'healthLabel', value);
+            },
+            get healthDetail() {
+                return feedModel.healthDetail || '';
+            },
+            set healthDetail(value) {
+                feedsStorage.setFeedValue(feedModel.url, 'healthDetail', value);
+            },
+            get healthCheckedAt() {
+                return feedModel.healthCheckedAt || null;
+            },
+            set healthCheckedAt(value) {
+                feedsStorage.setFeedValue(feedModel.url, 'healthCheckedAt', value);
+            },
+            
             remove: function () {
                 feedsStorage.removeFeed(feedModel.url);
                 constructFeedsList();
                 
                 $rootScope.$broadcast('feedRemoved', this);
-            },
+            }
         };
     }
     
@@ -246,6 +301,48 @@ sputnik.factory('feedsService', function ($rootScope, feedsStorage, opml) {
         }
     }
     
+    function replaceWorkspace(categories, feedModels) {
+        feedsStorage.replaceAll(categories, feedModels);
+        feeds = [];
+        constructFeedsList();
+        rebuildTree();
+        $rootScope.$broadcast('workspaceReplaced');
+    }
+    
+    function exportRaw() {
+        return {
+            categories: feedsStorage.categories.concat(),
+            feeds: feedsStorage.feeds.map(function (f) { return angular.copy(f); })
+        };
+    }
+    
+    function checkFeedHealth(feed) {
+        if (!feed || !feed.url) {
+            var d = Q.defer();
+            d.reject();
+            return d.promise;
+        }
+        var net = require('./helpers/net');
+        return net.checkHealth(feed.url).then(function (res) {
+            if (res) {
+                feed.healthStatus = res.status || 'unknown';
+                feed.healthLabel = res.label || 'Unknown';
+                feed.healthDetail = res.detail || '';
+                feed.healthCheckedAt = res.checkedAt || Date.now();
+                feed.lastChecked = res.checkedAt || Date.now();
+            }
+            $rootScope.$broadcast('feedHealthUpdated', feed);
+            return res;
+        });
+    }
+    
+    function checkAllFeedsHealth() {
+        var list = feeds.slice();
+        return Q.all(list.map(function (feed) {
+            return checkFeedHealth(feed).catch(function () { return null; });
+        }));
+    }
+    
     return  {
         isValidOpml: opml.isOpml,
         importOpml: importOpml,
@@ -254,8 +351,12 @@ sputnik.factory('feedsService', function ($rootScope, feedsStorage, opml) {
         addFeed: addFeed,
         getFeedByUrl: getFeedByUrl,
         addCategory: addCategory,
+        replaceWorkspace: replaceWorkspace,
+        exportRaw: exportRaw,
         
         digestFeedMeta: digestFeedMeta,
+        checkFeedHealth: checkFeedHealth,
+        checkAllFeedsHealth: checkAllFeedsHealth,
         
         get tree() {
             if (treeObsolete) {
@@ -278,6 +379,6 @@ sputnik.factory('feedsService', function ($rootScope, feedsStorage, opml) {
         },
         get unreadArticlesCount() {
             return totalUnreadCount;
-        },
+        }
     };
 });

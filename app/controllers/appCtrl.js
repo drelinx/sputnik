@@ -328,7 +328,7 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
         if (!schedule.nextDatabaseCompaction || schedule.nextDatabaseCompaction <= nowTime) {
             // assume month is 31 days
             var olderThan = nowTime - (config.keepArticlesForMonths * 31 * 24 * 60 * 60 * 1000);
-            articlesService.removeOlderThan(olderThan, config.keepTaggedArticlesForever)
+            articlesService.removeOlderThan(olderThan, config.keepTaggedArticlesForever, config.keepSavedArticlesForever)
             .then(function (numRemoved) {
                 // done
             });

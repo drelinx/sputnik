@@ -31,6 +31,12 @@ sputnik.config(function ($provide, $routeProvider) {
     }).when('/add', {
         controller: 'AddFeedCtrl',
         templateUrl: 'views/addFeed.html'
+    }).when('/manage', {
+        controller: 'OrganizeCtrl',
+        templateUrl: 'views/organize.html'
+    }).when('/manage/:tab', {
+        controller: 'OrganizeCtrl',
+        templateUrl: 'views/organize.html'
     }).when('/organize', {
         controller: 'OrganizeCtrl',
         templateUrl: 'views/organize.html'
@@ -40,6 +46,9 @@ sputnik.config(function ($provide, $routeProvider) {
     }).when('/settings', {
         controller: 'SettingsCtrl',
         templateUrl: 'views/settings.html'
+    }).when('/stats', {
+        controller: 'StatsCtrl',
+        templateUrl: 'views/stats.html'
     }).when('/about/:subview', {
         controller: 'AboutCtrl',
         templateUrl: 'views/about/main.html'

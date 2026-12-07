@@ -1,24 +1,80 @@
-<div class="organize__feed  layout-justify  table-row">
-    <div ng-hide="feed.favicon != undefined" class="organize__feed-icon  organize__feed-icon--none"/>
-    <img ng-show="feed.favicon != undefined" ng-src="{{feed.favicon}}" class="organize__feed-icon"/>
-    <span class="organize__feed-title">{{feed.title}}</span>
-    <a class="button2" ng-click="showChangeCategory = !showChangeCategory">
-        <span ng-hide="showChangeCategory">move to</span>
-        <span ng-show="showChangeCategory">cancel</span>
-    </a>
-    <select ng-show="showChangeCategory" ng-model="chosenCategoryName"
+<td>
+    <div class="organize__pub-cell">
+        <img ng-if="feed.favicon" ng-src="{{feed.favicon}}" class="organize__feed-icon"/>
+        <span ng-if="!feed.favicon" class="organize__feed-monogram">{{feed.initials}}</span>
+        <div class="organize__feed-main">
+            <div ng-hide="showRename">
+                <span class="organize__feed-title" ng-click="startRename()" title="Click to rename feed">{{feed.title}}</span>
+                <span ng-if="feed.paused" class="organize__feed-paused-badge">paused</span>
+            </div>
+            <div ng-show="showRename" class="organize__feed-rename">
+                <input type="text" ng-model="editedTitle"/>
+                <button class="inputty" ng-click="saveRename()">save</button>
+                <a class="button2" ng-click="cancelRename()">cancel</a>
+            </div>
+            <div class="organize__feed-meta">{{feed.siteHost}}</div>
+        </div>
+    </div>
+</td>
+<td>
+    <select class="organize__feed-folder-select"
+        ng-model="chosenCategoryName"
         ng-change="changeCategory()"
         ng-options="catName for catName in categoriesNames">
-        <option value="">(no category)</option>
+        <option value="">(no folder)</option>
     </select>
-    <div class="layout-justify__last">
-        <span ng-show="showDelete">
-            Delete feed?
-            <a class="button2 organize__yes-btn" ng-click="remove()">yes</a>
+</td>
+<td>
+    <span class="organize__health-badge"
+          ng-class="'organize__health-badge--' + (checkingHealth ? 'checking' : feed.healthStatus)"
+          title="{{feed.healthDetail || feed.healthLabel}}">
+        {{checkingHealth ? 'Checking...' : feed.healthLabel}}
+    </span>
+</td>
+<td class="organize__col-num">
+    <span class="organize__num">{{feed.unreadArticlesCount || 0}} / {{feed.totalArticlesCount || 0}}</span>
+</td>
+<td class="organize__col-checked">
+    <span class="organize__checked">{{formatLastChecked(feed.lastChecked)}}</span>
+</td>
+<td class="organize__col-actions">
+    <div class="organize__feed-actions">
+        <a class="button2  button2--icon-only"
+           ng-click="checkHealth()"
+           ng-class="{'button2--inactive': checkingHealth}"
+           title="Check feed health">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="1.5 8.5 4.2 8.5 5.8 3.5 8.4 12.5 10.4 6.5 11.8 8.5 14.5 8.5"/>
+            </svg>
+        </a>
+        <a class="button2  button2--icon-only"
+           ng-click="togglePause()"
+           ng-class="{'button2--active': feed.paused}"
+           title="{{feed.paused ? 'Resume feed checks' : 'Pause feed checks'}}">
+            <svg ng-if="!feed.paused" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="4" y="3" width="2.8" height="10" rx="0.8"/>
+                <rect x="9.2" y="3" width="2.8" height="10" rx="0.8"/>
+            </svg>
+            <svg ng-if="feed.paused" width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                <polygon points="4.5,3 13,8 4.5,13"/>
+            </svg>
+        </a>
+        <span ng-show="showDelete" class="organize__delete-confirm">
+            Delete?
+            <a class="button2  button2--danger  organize__yes-btn" ng-click="remove()">Yes</a>
         </span>
-        <a class="button2" ng-click="showDelete = !showDelete">
-            <span ng-hide="showDelete">delete</span>
-            <span ng-show="showDelete">no</span>
+        <a class="button2"
+           ng-class="{'button2--danger': !showDelete, 'button2--icon-only': !showDelete}"
+           ng-click="showDelete = !showDelete"
+           title="{{showDelete ? 'Cancel delete' : 'Delete feed'}}">
+            <svg ng-hide="showDelete" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="2.5 4.2 13.5 4.2"/>
+                <path d="M5.8 4.2V2.6h4.4v1.6"/>
+                <path d="M4 4.2l.8 9.2h6.4l.8-9.2"/>
+                <line x1="6.6" y1="6.6" x2="6.8" y2="11"/>
+                <line x1="9.4" y1="6.6" x2="9.2" y2="11"/>
+            </svg>
+            <span ng-show="showDelete">No</span>
         </a>
     </div>
-</div>
+</td>

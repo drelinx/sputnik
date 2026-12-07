@@ -51,22 +51,25 @@ sputnik.directive('pickTagMenu', function ($rootScope) {
             };
             
             
-            // calculate position to put itself
-            
-            var top = 0;
-            function addOffsets(ele) {
-                if (!ele) {
-                    return;
-                }
-                top += ele.offsetTop;
-                if (ele.offsetParent && $element[0].offsetParent !== ele) {
-                    addOffsets(ele.offsetParent);
-                }
-            }
-            addOffsets(clickedElement);
-            
+            // calculate position relative to clicked button
             setTimeout(function () {
-                $element.css('top', top - $element.height() - 3);
+                if (clickedElement && clickedElement.getBoundingClientRect) {
+                    var rect = clickedElement.getBoundingClientRect();
+                    var menuW = $element.outerWidth() || 220;
+                    var menuH = $element.outerHeight() || 180;
+                    var winW = window.innerWidth || 1000;
+                    var winH = window.innerHeight || 700;
+                    var left = Math.min(rect.left, winW - menuW - 12);
+                    var top = (rect.bottom + menuH + 12 <= winH)
+                        ? (rect.bottom + 6)
+                        : Math.max(8, rect.top - menuH - 6);
+                    $element.css({
+                        position: 'fixed',
+                        left: Math.max(8, left) + 'px',
+                        top: top + 'px',
+                        zIndex: 120
+                    });
+                }
             }, 1);
             
         }

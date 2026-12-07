@@ -6,8 +6,11 @@
     <div ng-show="allTags.length > 0" class="pick-tag__list  scroll  js-pick-tag-list">
         <span ng-repeat="tag in allTags" class="pick-tag__item"
             ng-class="{ 'pick-tag__item--selected': articleHasTag(tag) }"
+            ng-style="articleHasTag(tag) ? tag.colorStyle : null"
             ng-click="toggleTag(tag._id)">
-            {{tag.name}}
+            <span class="pick-tag__swatch" ng-style="{ backgroundColor: tag.color.text, borderColor: tag.color.border }"></span>
+            <span class="pick-tag__label">{{tag.name}}</span>
+            <span ng-if="articleHasTag(tag)" class="pick-tag__check">&#10003;</span>
         </span>
     </div>
 </div>

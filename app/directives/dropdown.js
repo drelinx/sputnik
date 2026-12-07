@@ -25,3 +25,16 @@ sputnik.directive('dropdown', function () {
         }
     };
 });
+
+sputnik.directive('sputnikRightClick', function ($parse) {
+    return function ($scope, $element, attrs) {
+        var fn = $parse(attrs.sputnikRightClick);
+        $element.bind('contextmenu', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            $scope.$apply(function () {
+                fn($scope, { $event: event });
+            });
+        });
+    };
+});

@@ -5,7 +5,7 @@
         <div class="feeds-tree__header  column-flex__item">
             <div class="feeds-tree__header__buttons-wrap">
                 <div>
-                    <a class="button1  button1--gap-right" href="#/add">
+                    <a class="button1  button1--compact" href="#/add" title="Add feed">
                         <svg class="button1__icon" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
                             width="128px" height="128px" viewBox="0 0 128 128" enable-background="new 0 0 128 128" xml:space="preserve">
                         <path class="button1__icon-obj" d="m 62.15625,24.59375 c -3.057715,0.111918 -5.925666,0.757314 -5.90533,4 l 0,27.65717 -27.65717,0 c -3.706,0 -4,3.54208 -4,7.24908 0,3.706 0.294076,7.272767 4,7.24908 l 27.65717,0 0,27.65717 c 0,3.707 3.54308,4 7.24908,4 3.708,0 6.456344,-0.3023 6.71875,-4 l 0,-27.65717 28.1875,0 c 3.707,0 4,-3.54308 4,-7.24908 0,-3.707 -0.293,-7.24908 -4,-7.24908 l -28.1875,0 0,-27.65717 c 0,-3.706 -3.01075,-4 -6.71875,-4 -0.46325,0 -0.906934,-0.01599 -1.34375,0 z"/>
@@ -13,25 +13,25 @@
                         add feed
                     </a>
                 </div>
-                <div class="dropdown">
-                    <a class="button1">
-                        <svg class="button1__icon" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
-                            width="128px" height="128px" viewBox="0 0 128 128" enable-background="new 0 0 128 128" xml:space="preserve">
-                        <path class="button1__icon-obj" d="m 88.649,46.273727 c 1.991,-1.969 5.21,-1.393727 7.201,0.575273 1.984,1.967 1.987,5.733273 0,7.703273 l -28.75,28.174 c -1.988,1.968 -5.212,1.968 -7.201,0 l -28.747,-28.173 c -1.989,-1.971 -1.989,-5.734273 0,-7.703273 1.988,-1.969 5.21,-2.544273 7.197,-0.576273 l 25.151,23.104 z"/>
+                <div>
+                    <a class="button1  button1--compact" href="#/manage" title="Manage feeds, folders, tags, saved, and backup">
+                        <svg class="button1__icon" version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+                            <path class="button1__icon-obj" d="M22,32h84v14H22V32z M22,57h84v14H22V57z M22,82h84v14H22V82z"/>
                         </svg>
-                        more
+                        manage
                     </a>
-                    <div class="dropdown__menu">
-                        <div class="dropdown__menu-wrap">
-                            <a tabindex="-1" href="#/organize">organize</a>
-                            <a tabindex="-1" href="#/tags">tags</a>
-                            <a tabindex="-1" href="#/importExport">import/export</a>
-                        </div>
-                    </div>
+                </div>
+                <div>
+                    <a class="button1  button1--compact" href="#/stats" title="Feed stats">
+                        <svg class="button1__icon" version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+                            <path class="button1__icon-obj" d="M22,74h18v32H22V74z M55,46h18v60H55V46z M88,22h18v84H88V22z"/>
+                        </svg>
+                        stats
+                    </a>
                 </div>
             </div>
             <div class="toolbar-on-left">
-                <span ng-click="refresh()" class="button2  button2--special">
+                <span ng-click="refresh()" class="button2  button2--special" title="Refresh feeds">
                     <svg class="button2__icon" width="128px" height="128px" viewBox="0 0 128 128" enable-background="new 0 0 128 128">
                         <path class="button2__icon-obj"
                             d="M 35.09814,31.751952 C 52.591661,16.450332 79.069171,18.024375 94.759075,35.096307 L 108.26906,22.879318 107.78567,61.193612 69.750983,56.571163 84.855684,44.253524 C 74.21131,32.857325 56.401391,31.855662 44.61472,42.165486 c -12.031128,10.523655 -13.224988,28.8366 -2.668389,40.905395 10.5566,12.068795 28.866248,13.321985 40.896669,2.798947 4.824532,-4.220029 7.901538,-9.693646 9.180418,-15.513599 l 13.340012,1.761103 C 103.65149,81.179712 99.0138,89.749423 91.5439,96.283363 73.780449,111.82109 46.746381,109.97128 31.158404,92.150366 15.570428,74.329466 17.334693,47.28968 35.09814,31.751952"/>
@@ -43,38 +43,72 @@
         <div class="feeds-tree__content-wrap  column-flex__item  column-flex__item--greedy">
             <div class="feeds-tree__content  scroll">
                 <div class="feeds-tree__category-container  feeds-tree__category-container--nested">
+                    <h1 ng-click="selectSmartView('today')"
+                        ng-class="{'feeds-tree__category--selected': smartView == 'today'}"
+                        class="feeds-tree__category">
+                        <span class="feeds-tree__category-name">Today</span>
+                        <span ng-show="stats.todayCount > 0" class="feeds-tree__count">{{stats.todayCount}}</span>
+                    </h1>
+                    <h1 ng-click="selectSmartView('unread')"
+                        ng-class="{'feeds-tree__category--selected': smartView == 'unread'}"
+                        class="feeds-tree__category">
+                        <span class="feeds-tree__category-name">Unread</span>
+                        <span ng-show="stats.totalUnread > 0" class="feeds-tree__count">{{stats.totalUnread}}</span>
+                    </h1>
+                    <h1 ng-click="selectSmartView('saved')"
+                        ng-class="{'feeds-tree__category--selected': smartView == 'saved'}"
+                        class="feeds-tree__category">
+                        <span class="feeds-tree__category-name">Saved</span>
+                        <span ng-show="stats.totalSaved > 0" class="feeds-tree__count">{{stats.totalSaved}}</span>
+                    </h1>
                     <h1 ng-click="selectCategory(all)"
-                        ng-class="{'feeds-tree__category--selected': selectedCategory == all}"
+                        ng-class="{'feeds-tree__category--selected': smartView == 'all'}"
                         class="feeds-tree__category">
                         <span class="feeds-tree__category-name">All</span>
                         <span class="feeds-tree__count">{{all.unreadArticlesCount}}</span>
                     </h1>
                 </div>
+                
+                <div class="feeds-tree__section-label">
+                    <span>Subscriptions</span>
+                    <span class="feeds-tree__section-count">{{all.feeds.length}}</span>
+                </div>
+                
                 <div ng-repeat="item in feedsTree" ng-switch="item.type"
                     class="feeds-tree__category-container">
                     <div ng-switch-when="category"
                         class="feeds-tree__category-container  feeds-tree__category-container--nested">
                         <h1 ng-click="selectCategory(item)"
-                            ng-class="{'feeds-tree__category--selected': selectedCategory == item}"
-                            class="feeds-tree__category">
+                            sputnik-right-click="openContextMenu(item, $event)"
+                            ng-class="{'feeds-tree__category--selected': smartView == 'category' && selectedCategory == item}"
+                            class="feeds-tree__category"
+                            title="Right-click for folder options">
+                            <span class="feeds-tree__collapse-toggle"
+                                  ng-click="toggleCategoryCollapse(item, $event)"
+                                  title="Toggle folder">{{collapsedCategories[item.title] ? '&#9656;' : '&#9662;'}}</span>
                             <span class="feeds-tree__category-name">{{item.title}}</span>
                             <span ng-show="item.unreadArticlesCount > 0" class="feeds-tree__count">{{item.unreadArticlesCount}}</span>
                         </h1>
-                        <h2 ng-repeat="feed in item.feeds"
-                            ng-click="selectCategory(feed)"
-                            ng-class="{'feeds-tree__category--selected': selectedCategory == feed}"
-                            class="feeds-tree__category  feeds-tree__category--minor">
-                            <div ng-hide="feed.favicon != undefined" class="feeds-tree__icon  feeds-tree__icon--none"/>
-                            <img ng-show="feed.favicon != undefined" ng-src="{{feed.favicon}}" class="feeds-tree__icon"/>
-                            <span class="feeds-tree__category-name">{{feed.title}}</span>
-                            <span ng-show="feed.unreadArticlesCount > 0" class="feeds-tree__count">{{feed.unreadArticlesCount}}</span>
-                        </h2>
+                        <div ng-hide="collapsedCategories[item.title]" class="feeds-tree__folder-items">
+                            <h2 ng-repeat="feed in item.feeds"
+                                ng-click="selectCategory(feed)"
+                                sputnik-right-click="openContextMenu(feed, $event)"
+                                ng-class="{'feeds-tree__category--selected': smartView == 'category' && selectedCategory == feed}"
+                                class="feeds-tree__category  feeds-tree__category--minor"
+                                title="Right-click for feed options">
+                                <div ng-hide="feed.favicon != undefined" class="feeds-tree__icon  feeds-tree__icon--none"/>
+                                <img ng-show="feed.favicon != undefined" ng-src="{{feed.favicon}}" class="feeds-tree__icon"/>
+                                <span class="feeds-tree__category-name">{{feed.title}}</span>
+                                <span ng-show="feed.unreadArticlesCount > 0" class="feeds-tree__count">{{feed.unreadArticlesCount}}</span>
+                            </h2>
+                        </div>
                     </div>
-                    <!-- same as above -->
                     <h2 ng-switch-when="feed"
                         ng-click="selectCategory(item)"
-                        ng-class="{'feeds-tree__category--selected': selectedCategory == item, 'feeds-tree__category-last-minor': $last == true}"
-                        class="feeds-tree__category  feeds-tree__category--minor">
+                        sputnik-right-click="openContextMenu(item, $event)"
+                        ng-class="{'feeds-tree__category--selected': smartView == 'category' && selectedCategory == item, 'feeds-tree__category-last-minor': $last == true}"
+                        class="feeds-tree__category  feeds-tree__category--minor"
+                        title="Right-click for feed options">
                         <div ng-hide="item.favicon != undefined" class="feeds-tree__icon  feeds-tree__icon--none"/>
                         <img ng-show="item.favicon != undefined" ng-src="{{item.favicon}}" class="feeds-tree__icon"/>
                         <span class="feeds-tree__category-name">{{item.title}}</span>
@@ -85,124 +119,538 @@
         </div>
         
         <div class="feeds-tree__footer  column-flex__item">
-            <a class="button1  local-anchor" href="#/about/about">
-                <img src="visual/images/about.svg" />
-            </a>
-            <a class="button1  local-anchor" href="#/settings">
-                <img src="visual/images/settings.svg" />
-            </a>
-            <a class="button1  local-anchor" href="#/about/controls">
-                <img src="visual/images/controls.svg" />
-            </a>
-            <a class="button1  new-version-button  local-anchor" href="#/about/update" ng-show="newVersionAvailable != null">
-                New version!
+            <div class="feeds-tree__footer-links">
+                <a class="button1  local-anchor" href="#/about/about" title="About Saturnik">
+                    <img src="visual/images/about.svg" />
+                </a>
+                <a class="button1  local-anchor" href="#/settings" title="Settings">
+                    <img src="visual/images/settings.svg" />
+                </a>
+                <a class="button1  local-anchor" href="#/about/controls" title="Keyboard shortcuts">
+                    <img src="visual/images/controls.svg" />
+                </a>
+                <a class="button1  new-version-button  local-anchor" href="#/about/update" ng-show="newVersionAvailable != null">
+                    New version!
+                </a>
+            </div>
+            <a class="button1  feeds-tree__trash-btn  local-anchor"
+               ng-class="{'feeds-tree__trash-btn--active': smartView == 'trash'}"
+               ng-click="selectSmartView('trash')"
+               title="Recycle Bin (auto-emptied in 7 days)">
+                <svg class="button1__icon" version="1.1" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
+                    <path class="button1__icon-obj" d="M46,18h36l6,10h22v12H18V28h22L46,18z M28,48h72l-6,64H34L28,48z M48,58v42h8V58H48z M72,58v42h8V58H72z"/>
+                </svg>
+                <span>Recycle Bin</span>
+                <span ng-show="stats.totalDeleted > 0" class="feeds-tree__trash-count">{{stats.totalDeleted}}</span>
             </a>
         </div>
         
     </div>
     
-    <div class="column-two">
+    <!-- Right-click Folder & Feed Context Menu -->
+    <div ng-if="contextMenu"
+         class="folder-context-menu"
+         style="left: {{contextMenu.x}}px; top: {{contextMenu.y}}px;">
+        <div class="folder-context-menu__header">{{contextMenu.target.title}}</div>
+        <a class="folder-context-menu__item" ng-click="updateTargetNow(contextMenu.target)">Update now</a>
+        <div class="folder-context-menu__divider"></div>
+        <div class="folder-context-menu__section">Clean articles</div>
+        <a class="folder-context-menu__item" ng-click="cleanTargetArticles(contextMenu.target, null)">All articles</a>
+        <a class="folder-context-menu__item" ng-click="cleanTargetArticles(contextMenu.target, 48 * 3600 * 1000)">Older than 48h</a>
+        <a class="folder-context-menu__item" ng-click="cleanTargetArticles(contextMenu.target, 7 * 24 * 3600 * 1000)">Older than 7d</a>
+        <a class="folder-context-menu__item" ng-click="cleanTargetArticles(contextMenu.target, 30 * 24 * 3600 * 1000)">Older than 30d</a>
+    </div>
+    
+    <div class="column-two  column-two--reader  surface--{{config.readingSurface}} typeface--{{config.readingTypeface}} text-size--{{config.readingFontSize}} measure--{{config.readingWidth}}"
+         ng-class="{'with-drop-caps': config.openingDropCaps, 'hide-images': !config.streamThumbnails}"
+         ng-style="getReaderSurfaceStyle()">
         
-            <div ng-if="state == 'noFeeds'" class="center  welcome  text">
-                <h1>Welcome to Sputnik!</h1>
-                <p><br/>Now you can add your first feed</p>
-                <p>
-                    <a class="button2  local-anchor" href="#/add">
-                        <svg class="button2__icon" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
-                            width="128px" height="128px" viewBox="0 0 128 128" enable-background="new 0 0 128 128" xml:space="preserve">
-                        <path class="button2__icon-obj" d="m 62.15625,24.59375 c -3.057715,0.111918 -5.925666,0.757314 -5.90533,4 l 0,27.65717 -27.65717,0 c -3.706,0 -4,3.54208 -4,7.24908 0,3.706 0.294076,7.272767 4,7.24908 l 27.65717,0 0,27.65717 c 0,3.707 3.54308,4 7.24908,4 3.708,0 6.456344,-0.3023 6.71875,-4 l 0,-27.65717 28.1875,0 c 3.707,0 4,-3.54308 4,-7.24908 0,-3.707 -0.293,-7.24908 -4,-7.24908 l -28.1875,0 0,-27.65717 c 0,-3.706 -3.01075,-4 -6.71875,-4 -0.46325,0 -0.906934,-0.01599 -1.34375,0 z"/>
-                        </svg>
-                        add feed
-                    </a>
-                </p>
-                <p>or</p>
-                <p>
-                    <a class="button2  button2--with-text  local-anchor" href="#/importExport">
-                        <svg class="button2__icon" width="128px" height="128px" viewBox="0 0 128 128" enable-background="new 0 0 128 128">
-                            <path class="button2__icon-obj"
-                                d="M57.625,69.902l49.624,0.292l-16.1-16.099l31.981-31.981l-16.996-16.99    L74.16,37.105L57.647,20.589L57.625,69.902z M127.277,70.021l-12.24-12.414l0.225,57.419l-102.094,0.056l0.097-101.832L70.375,13    L57.625,0.25H13C5.959,0.25,0.25,5.959,0.25,13v102c0,7.041,5.709,12.75,12.75,12.75h102c7.041,0,12.75-5.709,12.75-12.75    L127.277,70.021z"/>
-                        </svg>
-                        import feeds from file
-                    </a>
-                </p>
+        <div ng-if="state == 'noFeeds' && smartView != 'trash'" class="center  welcome  text">
+            <h1>Welcome to Sputnik!</h1>
+            <p><br/>Now you can add your first feed</p>
+            <p>
+                <a class="button2  local-anchor" href="#/add">
+                    <svg class="button2__icon" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
+                        width="128px" height="128px" viewBox="0 0 128 128" enable-background="new 0 0 128 128" xml:space="preserve">
+                    <path class="button2__icon-obj" d="m 62.15625,24.59375 c -3.057715,0.111918 -5.925666,0.757314 -5.90533,4 l 0,27.65717 -27.65717,0 c -3.706,0 -4,3.54208 -4,7.24908 0,3.706 0.294076,7.272767 4,7.24908 l 27.65717,0 0,27.65717 c 0,3.707 3.54308,4 7.24908,4 3.708,0 6.456344,-0.3023 6.71875,-4 l 0,-27.65717 28.1875,0 c 3.707,0 4,-3.54308 4,-7.24908 0,-3.707 -0.293,-7.24908 -4,-7.24908 l -28.1875,0 0,-27.65717 c 0,-3.706 -3.01075,-4 -6.71875,-4 -0.46325,0 -0.906934,-0.01599 -1.34375,0 z"/>
+                    </svg>
+                    add feed
+                </a>
+            </p>
+            <p>or</p>
+            <p>
+                <a class="button2  button2--with-text  local-anchor" href="#/importExport">
+                    <svg class="button2__icon" width="128px" height="128px" viewBox="0 0 128 128" enable-background="new 0 0 128 128">
+                        <path class="button2__icon-obj"
+                            d="M57.625,69.902l49.624,0.292l-16.1-16.099l31.981-31.981l-16.996-16.99    L74.16,37.105L57.647,20.589L57.625,69.902z M127.277,70.021l-12.24-12.414l0.225,57.419l-102.094,0.056l0.097-101.832L70.375,13    L57.625,0.25H13C5.959,0.25,0.25,5.959,0.25,13v102c0,7.041,5.709,12.75,12.75,12.75h102c7.041,0,12.75-5.709,12.75-12.75    L127.277,70.021z"/>
+                    </svg>
+                    import feeds from file
+                </a>
+            </p>
+            <p>or</p>
+            <p>
+                <a class="button2  local-anchor" ng-click="loadSampleLibrary()">
+                    load sample library
+                </a>
+            </p>
+        </div>
+        
+        <div ng-if="state == 'refreshing'" class="center  refreshing">
+            <div class="refreshing__label">
+                Checking what's new...
             </div>
-            
-            <div ng-if="state == 'refreshing'" class="center  refreshing">
-                <div class="refreshing__label">
-                    Checking what's new...
-                </div>
-                <div class="refreshing__progress">
-                    <div class="refreshing__progress-bar"></div>
-                </div>
+            <div class="refreshing__progress">
+                <div class="refreshing__progress-bar"></div>
             </div>
+        </div>
+        
+        <div ng-show="state == 'articles'" class="reader-shell  js-external-link">
             
-            <div ng-show="state == 'articles'" class="articles-sheet  scroll  js-external-link  js-articles-list">
-                <div class="articles-sheet__element">
-                    <h1 class="articles-sheet__category">
-                        <span ng-hide="selectedCategory.type == 'feed' && selectedCategory.siteUrl">
-                            {{selectedCategory.title}}
-                        </span>
-                        <a ng-show="selectedCategory.type == 'feed' && selectedCategory.siteUrl" ng-href="{{selectedCategory.siteUrl}}">
-                            {{selectedCategory.title}}
-                        </a>
-                    </h1>
-                    <div class="articles-sheet__actions">
-                        <a class="button2"
-                           ng-click="markAllAsRead()"
-                           ng-class="{'button2--inactive': selectedCategory.unreadArticlesCount == 0}">
-                            <svg class="button2__icon"
-                                width="128px" height="128px" viewBox="0 0 128 128">
-                                <path class="button2__icon-obj" d="m 53.137425,98.563519 c -1.31855,1.31855 -3.471404,1.31855 -4.797247,0 l -1.064758,-1.066217 0,0 -1.136229,-1.13477 -4.992695,-4.999988 c -0.02188,-0.02188 -0.01459,-0.04813 -0.02917,-0.06272 L 18.227937,68.241244 c -1.325843,-1.317092 -1.325843,-3.471404 0,-4.795789 l 7.195141,-7.202433 c 1.333136,-1.324385 3.478697,-1.324385 4.810374,0 L 50.765785,76.937256 93.948299,33.756201 c 1.317092,-1.325843 3.471404,-1.325843 4.797247,0 l 7.195144,7.202433 c 1.33167,1.325843 1.33167,3.471404 0,4.803082 z"/>
+            <!-- Unified Top Header -->
+            <div class="reader-topbar">
+                <div class="reader-topbar__top-row">
+                    <div class="reader-search-wrap">
+                        <input type="text"
+                               class="reader-search__input  js-search-input"
+                               ng-model="searchQuery"
+                               ng-change="onSearchChange()"
+                               placeholder="Search articles... (/)" />
+                        <span ng-show="searchQuery"
+                              ng-click="clearSearch()"
+                              class="reader-search__clear"
+                              title="Clear search">&times;</span>
+                    </div>
+                    
+                    <div class="view-mode-switcher" title="Switch layout view">
+                        <a class="button2  view-mode-btn"
+                           ng-class="{'button2--active': config.streamViewMode == 'split'}"
+                           ng-click="setViewMode('split')"
+                           title="Split view">
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                                <rect x="1.5" y="2.5" width="4.5" height="11" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/>
+                                <rect x="7.5" y="2.5" width="7" height="11" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/>
                             </svg>
-                            mark everything here as read
+                            <span class="view-mode-btn__label">Split view</span>
+                        </a>
+                        <a class="button2  view-mode-btn"
+                           ng-class="{'button2--active': config.streamViewMode == 'magazine'}"
+                           ng-click="setViewMode('magazine')"
+                           title="Magazine">
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                                <rect x="1.5" y="2.5" width="5.5" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/>
+                                <rect x="9" y="2.5" width="5.5" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/>
+                                <rect x="1.5" y="9" width="5.5" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/>
+                                <rect x="9" y="9" width="5.5" height="4.5" rx="1" fill="none" stroke="currentColor" stroke-width="1.3"/>
+                            </svg>
+                            <span class="view-mode-btn__label">Magazine</span>
+                        </a>
+                        <a class="button2  view-mode-btn"
+                           ng-class="{'button2--active': config.streamViewMode == 'headlines'}"
+                           ng-click="setViewMode('headlines')"
+                           title="Headlines">
+                            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
+                                <line x1="2" y1="4" x2="14" y2="4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                <line x1="2" y1="8" x2="14" y2="8" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                                <line x1="2" y1="12" x2="14" y2="12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                            </svg>
+                            <span class="view-mode-btn__label">Headlines</span>
                         </a>
                     </div>
-                    <div ng-show="allTags.length > 0" class="articles-sheet__tag-filter">
-                        Filter by tag:
-                        <select ng-model="selectedTag"
-                            ng-change="onTagSelected()"
-                            ng-options="t.name for t in allTags">
-                            <option value="">none</option>
-                        </select>
+                </div>
+                
+                <div class="reader-topbar__bottom-row">
+                    <div class="reader-topbar__title-row">
+                        <h1 class="reader-topbar__title">
+                            <span ng-hide="smartView == 'category' && selectedCategory.type == 'feed' && selectedCategory.siteUrl">{{getHeaderTitle()}}</span>
+                            <a ng-show="smartView == 'category' && selectedCategory.type == 'feed' && selectedCategory.siteUrl" ng-href="{{selectedCategory.siteUrl}}">{{selectedCategory.title}}</a>
+                        </h1>
+                        <span class="reader-topbar__meta">
+                            {{totalMatchingCount || 0}} stories
+                            <span ng-if="getHeaderUnreadCount() > 0">&middot; {{getHeaderUnreadCount()}} unread</span>
+                            <span ng-if="smartView == 'trash'">&middot; Auto-emptied in 7 days</span>
+                        </span>
                     </div>
-                    <div class="clear"></div>
+                    
+                    <div class="reader-topbar__controls">
+                        <span ng-show="smartView != 'unread' && smartView != 'trash'" class="articles-sheet__segmented">
+                            <a class="button2" ng-click="setUnreadFilter(false)" ng-class="{'button2--active': !onlyUnreadFilter}">All</a>
+                            <a class="button2" ng-click="setUnreadFilter(true)" ng-class="{'button2--active': onlyUnreadFilter}">Unread</a>
+                        </span>
+                        
+                        <span ng-show="smartView != 'trash'" class="articles-sheet__segmented">
+                            <a class="button2" ng-click="toggleTimeFilter('week')" ng-class="{'button2--active': timeFilter == 'week'}" title="Filter to the last 7 days">This week</a>
+                            <a class="button2" ng-click="toggleTimeFilter('month')" ng-class="{'button2--active': timeFilter == 'month'}" title="Filter to the last 30 days">This month</a>
+                        </span>
+                        
+                        <div ng-show="allTags.length > 0" class="articles-sheet__tag-filter">
+                            <select ng-model="selectedTag"
+                                ng-change="onTagSelected()"
+                                ng-options="t.name for t in allTags">
+                                <option value="">All tags</option>
+                            </select>
+                        </div>
+                        
+                        <a ng-if="smartView != 'trash'"
+                           class="button2"
+                           ng-click="markAllAsRead()"
+                           ng-class="{'button2--inactive': getHeaderUnreadCount() == 0}"
+                           title="Mark all visible stories as read">
+                            Mark read
+                        </a>
+                        
+                        <a ng-if="smartView == 'trash' && presentedArticles.length > 0"
+                           class="button2"
+                           ng-click="emptyTrashNow()"
+                           title="Permanently delete all items in Recycle Bin">
+                            Empty Recycle Bin
+                        </a>
+                        
+                        <div class="reading-prefs-wrap">
+                            <a class="button2  reading-prefs-btn  js-typography-btn"
+                               ng-class="{'button2--active': showTypographyMenu}"
+                               ng-click="toggleTypographyMenu($event)"
+                               title="Reading typography and surface">T</a>
+                            <div ng-if="showTypographyMenu" class="reading-prefs-popover">
+                                <div class="reading-prefs__section">
+                                    <div class="reading-prefs__label">Reading surface</div>
+                                    <div class="reading-prefs__options  reading-prefs__options--surfaces">
+                                        <a class="button2" ng-class="{'button2--active': config.readingSurface == 'paper'}" ng-click="config.readingSurface = 'paper'">Paper</a>
+                                        <a class="button2" ng-class="{'button2--active': config.readingSurface == 'sepia'}" ng-click="config.readingSurface = 'sepia'">Sepia</a>
+                                        <a class="button2" ng-class="{'button2--active': config.readingSurface == 'night'}" ng-click="config.readingSurface = 'night'">Night</a>
+                                        <a class="button2" ng-class="{'button2--active': config.readingSurface == 'phosphor'}" ng-click="config.readingSurface = 'phosphor'">Green Phosphor</a>
+                                        <a class="button2" ng-class="{'button2--active': config.readingSurface == 'grayscale'}" ng-click="config.readingSurface = 'grayscale'">Grayscale</a>
+                                        <a class="button2" ng-class="{'button2--active': config.readingSurface == 'custom'}" ng-click="config.readingSurface = 'custom'">Custom</a>
+                                    </div>
+                                    <div ng-if="config.readingSurface == 'custom'" class="reading-prefs__custom-panel">
+                                        <div class="reading-prefs__custom-row">
+                                            <span class="reading-prefs__custom-name">Background</span>
+                                            <div class="reading-prefs__swatches">
+                                                <a ng-repeat="bg in customSurfaceBgPalette"
+                                                   class="reading-prefs__swatch"
+                                                   ng-class="{'reading-prefs__swatch--active': config.customSurfaceBg == bg.hex}"
+                                                   ng-style="{backgroundColor: bg.hex}"
+                                                   ng-click="setCustomSurfaceBg(bg)"
+                                                   title="{{bg.name}}"></a>
+                                            </div>
+                                        </div>
+                                        <div class="reading-prefs__custom-row">
+                                            <span class="reading-prefs__custom-name">Text</span>
+                                            <div class="reading-prefs__swatches">
+                                                <a ng-repeat="fg in customSurfaceFgPalette"
+                                                   class="reading-prefs__swatch"
+                                                   ng-class="{'reading-prefs__swatch--active': config.customSurfaceFg == fg.hex}"
+                                                   ng-style="{backgroundColor: fg.hex}"
+                                                   ng-click="setCustomSurfaceFg(fg)"
+                                                   title="{{fg.name}}"></a>
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="reading-prefs__section">
+                                    <div class="reading-prefs__label">Typeface</div>
+                                    <div class="reading-prefs__options">
+                                        <a class="button2" ng-class="{'button2--active': config.readingTypeface == 'serif'}" ng-click="config.readingTypeface = 'serif'">Serif</a>
+                                        <a class="button2" ng-class="{'button2--active': config.readingTypeface == 'sans'}" ng-click="config.readingTypeface = 'sans'">Sans</a>
+                                        <a class="button2" ng-class="{'button2--active': config.readingTypeface == 'mono'}" ng-click="config.readingTypeface = 'mono'">Monospace</a>
+                                    </div>
+                                </div>
+                                <div class="reading-prefs__row">
+                                    <div class="reading-prefs__section">
+                                        <div class="reading-prefs__label">Size</div>
+                                        <div class="reading-prefs__options">
+                                            <a class="button2" ng-class="{'button2--active': config.readingFontSize == 's'}" ng-click="config.readingFontSize = 's'">S</a>
+                                            <a class="button2" ng-class="{'button2--active': config.readingFontSize == 'm'}" ng-click="config.readingFontSize = 'm'">M</a>
+                                            <a class="button2" ng-class="{'button2--active': config.readingFontSize == 'l'}" ng-click="config.readingFontSize = 'l'">L</a>
+                                        </div>
+                                    </div>
+                                    <div class="reading-prefs__section">
+                                        <div class="reading-prefs__label">Width</div>
+                                        <div class="reading-prefs__options">
+                                            <a class="button2" ng-class="{'button2--active': config.readingWidth == 's'}" ng-click="config.readingWidth = 's'">S</a>
+                                            <a class="button2" ng-class="{'button2--active': config.readingWidth == 'm'}" ng-click="config.readingWidth = 'm'">M</a>
+                                            <a class="button2" ng-class="{'button2--active': config.readingWidth == 'l'}" ng-click="config.readingWidth = 'l'">L</a>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="reading-prefs__toggles">
+                                    <label class="reading-prefs__check">
+                                        <span>Opening drop caps</span>
+                                        <input type="checkbox" ng-model="config.openingDropCaps" />
+                                    </label>
+                                    <label class="reading-prefs__check">
+                                        <span>Stream excerpts</span>
+                                        <input type="checkbox" ng-model="config.streamExcerpts" />
+                                    </label>
+                                    <label class="reading-prefs__check">
+                                        <span>Stream images</span>
+                                        <input type="checkbox" ng-model="config.streamThumbnails" />
+                                    </label>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Empty state -->
+            <div ng-if="presentedArticles.length == 0" class="reader-empty">
+                <div ng-if="smartView == 'trash'">Recycle Bin is empty.</div>
+                <div ng-if="smartView != 'trash'">No articles match this view.</div>
+            </div>
+            
+            <!-- Workspace Body -->
+            <div ng-if="presentedArticles.length > 0" class="reader-workspace" ng-class="{'reader-workspace--split': config.streamViewMode == 'split'}">
+                
+                <!-- SPLIT VIEW LIST PANE (shown in Split view mode OR in Magazine/Headlines when detail is not open) -->
+                <div ng-show="config.streamViewMode == 'split' || !detailOpenInListMode"
+                     class="reader-list-pane  scroll  js-list-scroll"
+                     ng-class="{'reader-list-pane--split': config.streamViewMode == 'split', 'reader-list-pane--full': config.streamViewMode != 'split'}">
+                    
+                    <div ng-if="isPrevPage" class="reader-pagination">
+                        <button class="pagination-button" ng-click="prevPage()">Previous page <span class="pagination-button__unread-counter" ng-if="unreadBeforeThisPage > 0">{{unreadBeforeThisPage}}</span></button>
+                    </div>
+                    
+                    <!-- SPLIT VIEW CARDS -->
+                    <div ng-if="config.streamViewMode == 'split'" class="split-cards">
+                        <div ng-repeat="art in presentedArticles track by art.id"
+                             id="list-{{art.id}}"
+                             ng-click="selectArticle(art)"
+                             ng-class="{'split-card--selected': selectedArticle == art, 'article-item--read': art.isRead}"
+                             class="split-card">
+                            <div class="split-card__meta">
+                                <span class="split-card__source">{{art.feed ? art.feed.title : art.feedUrl}}</span>
+                                <span class="split-card__dot">&middot;</span>
+                                <span>{{art.relativeTime}}</span>
+                                <span ng-if="!art.isRead && smartView != 'trash'" class="split-card__unread">&middot; Unread</span>
+                                <span ng-if="art.isSaved" class="split-card__saved" title="Saved">&#9733;</span>
+                                <div class="split-card__hover-actions">
+                                    <a ng-if="smartView != 'trash'"
+                                       class="split-card__read-link"
+                                       ng-class="{'split-card__read-link--read': art.isRead}"
+                                       ng-click="toggleRead(art, $event)"
+                                       title="{{art.isRead ? 'Mark unread' : 'Mark read'}}">
+                                        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                            <circle cx="8" cy="8" r="6"/>
+                                            <polyline ng-if="!art.isRead" points="5.4 8.2 7.2 10 10.8 6.2"/>
+                                        </svg>
+                                    </a>
+                                    <a ng-if="smartView != 'trash'" ng-click="toggleSave(art, $event)" title="Save bookmark">{{art.isSaved ? 'Unsave' : 'Save'}}</a>
+                                    <a ng-if="smartView != 'trash'" class="split-card__delete-link" ng-click="deleteArticle(art, $event)" title="Move to Recycle Bin">Delete</a>
+                                    <a ng-if="smartView == 'trash'" ng-click="restoreArticle(art, $event)" title="Restore article">Restore</a>
+                                </div>
+                            </div>
+                            <div class="split-card__body">
+                                <div class="split-card__text">
+                                    <div class="split-card__title">{{art.title}}</div>
+                                    <div ng-if="config.streamExcerpts && art.excerpt" class="split-card__excerpt">{{art.excerpt}}</div>
+                                </div>
+                                <div ng-if="config.streamThumbnails && art.thumbnail" class="split-card__thumb">
+                                    <img ng-src="{{art.thumbnail}}" alt="" />
+                                </div>
+                            </div>
+                            <div class="split-card__footer">
+                                <span>{{art.readingTime}} min read</span>
+                                <span ng-if="art.note" class="split-card__note">&middot; Has note</span>
+                                <span ng-if="art.isDeleted" class="split-card__trash-days">&middot; {{art.trashDaysLeft}}d left</span>
+                                <span ng-repeat="tag in art.tags" class="article__tag-item  article__tag-item--xs" ng-style="tag.colorStyle">{{tag.name}}</span>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- MAGAZINE CARDS (3-Column Pinterest-style Masonry) -->
+                    <div ng-if="config.streamViewMode == 'magazine'"
+                         class="magazine-list"
+                         ng-class="'magazine-list--cols-' + magazineColumns.length">
+                        <div class="magazine-column" ng-repeat="col in magazineColumns track by $index">
+                            <div ng-repeat="art in col track by art.id"
+                                 id="list-{{art.id}}"
+                                 ng-click="selectArticle(art, true)"
+                                 ng-class="{'article-item--read': art.isRead, 'magazine-card--has-media': config.streamThumbnails && art.thumbnail}"
+                                 class="magazine-card">
+                                <div ng-if="config.streamThumbnails && art.thumbnail" class="magazine-card__thumb">
+                                    <img ng-src="{{art.thumbnail}}" alt="" />
+                                    <div class="magazine-card__pin-actions" ng-if="smartView != 'trash'">
+                                        <a class="magazine-card__pin-save"
+                                           ng-class="{'magazine-card__pin-save--saved': art.isSaved}"
+                                           ng-click="toggleSave(art, $event)"
+                                           title="{{art.isSaved ? 'Remove bookmark' : 'Save bookmark'}}">
+                                            {{art.isSaved ? 'Saved' : 'Save'}}
+                                        </a>
+                                    </div>
+                                </div>
+                                <div class="magazine-card__main">
+                                    <div class="magazine-card__meta">
+                                        <img ng-if="art.feed && art.feed.favicon" ng-src="{{art.feed.favicon}}" class="article__feed-icon"/>
+                                        <span class="magazine-card__source">{{art.feed ? art.feed.title : art.feedUrl}}</span>
+                                        <span>&middot; {{art.relativeTime}}</span>
+                                        <span ng-if="!art.isRead && smartView != 'trash'" class="split-card__unread">&middot; Unread</span>
+                                        <span ng-if="art.isDeleted" class="split-card__trash-days">&middot; {{art.trashDaysLeft}}d left</span>
+                                    </div>
+                                    <h2 class="magazine-card__title">{{art.title}}</h2>
+                                    <p ng-if="config.streamExcerpts && art.excerpt" class="magazine-card__excerpt">{{art.excerpt}}</p>
+                                    <div ng-if="art.tags.length > 0 || art.note" class="magazine-card__badges">
+                                        <span ng-if="art.note" class="split-card__note">Note</span>
+                                        <span ng-repeat="tag in art.tags" class="article__tag-item  article__tag-item--xs" ng-style="tag.colorStyle">{{tag.name}}</span>
+                                    </div>
+                                    <div class="magazine-card__footer">
+                                        <span>{{art.readingTime}} min read</span>
+                                        <span class="magazine-card__actions">
+                                            <a ng-if="smartView != 'trash'"
+                                               class="button2  button2--icon-only"
+                                               ng-class="{'button2--active': art.isRead}"
+                                               ng-click="toggleRead(art, $event)"
+                                               title="{{art.isRead ? 'Mark unread' : 'Mark read'}}">
+                                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                                    <circle cx="8" cy="8" r="6"/>
+                                                    <polyline ng-if="!art.isRead" points="5.4 8.2 7.2 10 10.8 6.2"/>
+                                                </svg>
+                                            </a>
+                                            <a ng-if="smartView != 'trash'" class="button2" ng-class="{'button2--saved': art.isSaved}" ng-click="toggleSave(art, $event)">{{art.isSaved ? 'Saved' : 'Save'}}</a>
+                                            <a ng-if="smartView != 'trash'" class="button2" ng-click="deleteArticle(art, $event)">Delete</a>
+                                            <a ng-if="smartView == 'trash'" class="button2" ng-click="restoreArticle(art, $event)">Restore</a>
+                                            <a ng-if="smartView == 'trash'" class="button2" ng-click="deleteArticleForever(art, $event)">Delete forever</a>
+                                        </span>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- HEADLINES LIST -->
+                    <div ng-if="config.streamViewMode == 'headlines'" class="headlines-list">
+                        <div ng-repeat="art in presentedArticles track by art.id"
+                             id="list-{{art.id}}"
+                             ng-click="selectArticle(art, true)"
+                             ng-class="{'article-item--read': art.isRead}"
+                             class="headline-row">
+                            <span class="headline-row__dot" ng-class="{'headline-row__dot--unread': !art.isRead}"></span>
+                            <span class="headline-row__source">{{art.feed ? art.feed.title : art.feedUrl}}</span>
+                            <span class="headline-row__title">{{art.title}}</span>
+                            <span ng-if="art.isSaved" class="split-card__saved" title="Saved">&#9733;</span>
+                            <span ng-if="art.note" class="split-card__note">Note</span>
+                            <span class="headline-row__time">{{art.isDeleted ? (art.trashDaysLeft + 'd left') : art.relativeTime}}</span>
+                            <span class="headline-row__actions">
+                                <a ng-if="smartView != 'trash'"
+                                   class="button2  button2--icon-only"
+                                   ng-class="{'button2--active': art.isRead}"
+                                   ng-click="toggleRead(art, $event)"
+                                   title="{{art.isRead ? 'Mark unread' : 'Mark read'}}">
+                                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                        <circle cx="8" cy="8" r="6"/>
+                                        <polyline ng-if="!art.isRead" points="5.4 8.2 7.2 10 10.8 6.2"/>
+                                    </svg>
+                                </a>
+                                <a ng-if="smartView != 'trash'" class="button2" ng-class="{'button2--saved': art.isSaved}" ng-click="toggleSave(art, $event)">{{art.isSaved ? 'Saved' : 'Save'}}</a>
+                                <a ng-if="smartView != 'trash'" class="button2" ng-click="deleteArticle(art, $event)">Delete</a>
+                                <a ng-if="smartView == 'trash'" class="button2" ng-click="restoreArticle(art, $event)">Restore</a>
+                                <a ng-if="smartView == 'trash'" class="button2" ng-click="deleteArticleForever(art, $event)">Delete forever</a>
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <div ng-if="isNextPage" class="reader-pagination">
+                        <button class="pagination-button" ng-click="nextPage()">Next page <span class="pagination-button__unread-counter" ng-if="unreadAfterThisPage > 0">{{unreadAfterThisPage}}</span></button>
+                    </div>
+                    
                 </div>
                 
-                <div ng-if="presentedArticles.length == 0" class="articles-sheet__element  list-empty">
-                    Nothing here.
+                <!-- READING PANE (always visible in Split view mode; visible in Magazine/Headlines when a story is opened) -->
+                <div ng-show="selectedArticle && (config.streamViewMode == 'split' || detailOpenInListMode)"
+                     class="reader-pane">
+                    
+                    <div class="reader-pane__toolbar">
+                        <div class="reader-pane__toolbar-left">
+                            <a ng-if="config.streamViewMode != 'split' && detailOpenInListMode"
+                               class="button2"
+                               ng-click="closeDetailInListMode()">&larr; Back</a>
+                            <a class="button2" ng-class="{'button2--inactive': !hasPrevArticle()}" ng-click="stepArticle(-1)" title="Previous story">&lsaquo;</a>
+                            <a class="button2" ng-class="{'button2--inactive': !hasNextArticle()}" ng-click="stepArticle(1)" title="Next story">&rsaquo;</a>
+                            <span class="reader-pane__feed-label">{{selectedArticle.feed ? selectedArticle.feed.title : selectedArticle.feedUrl}}</span>
+                        </div>
+                        
+                        <div class="reader-pane__toolbar-right">
+                            <a class="button2" ng-click="toggleNoteEditor(selectedArticle)">Note</a>
+                            <a class="button2" ng-click="openTagMenu(selectedArticle, $event)">Tags</a>
+                            <a class="button2" ng-click="copyArticleLink(selectedArticle)" title="Copy link">Copy link</a>
+                            <a class="button2" ng-href="{{selectedArticle.link}}" title="Open original article">Open</a>
+                            <a ng-if="smartView != 'trash'"
+                               class="button2  button2--icon-only"
+                               ng-class="{'button2--active': selectedArticle.isRead}"
+                               ng-click="toggleRead(selectedArticle)"
+                               title="{{selectedArticle.isRead ? 'Mark unread' : 'Mark read'}}">
+                                <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                                    <circle cx="8" cy="8" r="6"/>
+                                    <polyline ng-if="!selectedArticle.isRead" points="5.4 8.2 7.2 10 10.8 6.2"/>
+                                </svg>
+                            </a>
+                            <a ng-if="smartView != 'trash'"
+                               class="button2"
+                               ng-class="{'button2--saved': selectedArticle.isSaved}"
+                               ng-click="toggleSave(selectedArticle)">
+                                {{selectedArticle.isSaved ? 'Saved' : 'Save'}}
+                            </a>
+                            <a ng-if="smartView != 'trash'"
+                               class="button2  button2--danger"
+                               ng-click="deleteArticle(selectedArticle)"
+                               title="Move article to Recycle Bin">Delete</a>
+                            <a ng-if="smartView == 'trash'"
+                               class="button2"
+                               ng-click="restoreArticle(selectedArticle)">Restore</a>
+                            <a ng-if="smartView == 'trash'"
+                               class="button2  button2--danger"
+                               ng-click="deleteArticleForever(selectedArticle)">Delete forever</a>
+                        </div>
+                    </div>
+                    
+                    <div class="reader-pane__scroll  scroll  js-reader-scroll">
+                        <div class="reader-pane__measure">
+                            <div class="reader-article__breadcrumb">
+                                <span ng-if="selectedArticle.feed && selectedArticle.feed.category">{{selectedArticle.feed.category}} / </span>
+                                <strong>{{selectedArticle.feed ? selectedArticle.feed.title : selectedArticle.feedUrl}}</strong>
+                                <span ng-if="selectedArticle.tags.length > 0">
+                                    &middot;
+                                    <span ng-repeat="tag in selectedArticle.tags" class="article__tag-item" ng-style="tag.colorStyle">{{tag.name}}</span>
+                                </span>
+                            </div>
+                            
+                            <h1 class="article__title">
+                                <a ng-href="{{selectedArticle.link}}">{{selectedArticle.title}}</a>
+                            </h1>
+                            
+                            <div class="reader-article__byline">
+                                <span>{{selectedArticle.formattedDate}}</span>
+                                <span>&middot; {{selectedArticle.readingTime}} min read</span>
+                                <span ng-if="selectedArticle.siteHost" class="reader-article__host">{{selectedArticle.siteHost}}</span>
+                            </div>
+                            
+                            <div ng-if="selectedArticle.note" class="article__note-display">
+                                <div class="article__note-display-label">Marginal note</div>
+                                <div class="article__note-display-text">{{selectedArticle.note}}</div>
+                            </div>
+                            
+                            <div ng-if="showNoteEditor" class="article__note-editor">
+                                <textarea class="article__note-input  js-note-input" ng-model="ui.noteDraft" rows="3" placeholder="Add a marginal note for this article..."></textarea>
+                                <div class="article__note-editor-actions">
+                                    <button type="button" class="inputty" ng-click="saveArticleNote(selectedArticle)">Save note</button>
+                                    <a class="button2" ng-click="clearArticleNote(selectedArticle)">Clear</a>
+                                    <a class="button2" ng-click="showNoteEditor = false">Close</a>
+                                </div>
+                            </div>
+                            
+                            <div class="article__content">
+                                <article-content article="selectedArticle"></article-content>
+                            </div>
+                        </div>
+                    </div>
+                    
                 </div>
-                
-                <div ng-show="isPrevPage" class="articles-sheet__element">
-                    <button class="pagination-button  pagination-button--prev" ng-click="prevPage()">Previous page <span class="pagination-button__unread-counter" ng-if="unreadBeforeThisPage > 0">{{unreadBeforeThisPage}} unread</span></button>
-                </div>
-                
-                <articles-list></articles-list>
-                
-                <div ng-show="isNextPage" class="articles-sheet__element">
-                    <button class="pagination-button  pagination-button--next" ng-click="nextPage()">Next page <span class="pagination-button__unread-counter" ng-if="unreadAfterThisPage > 0">{{unreadAfterThisPage}} unread</span></button>
-                </div>
-                
-                <pick-tag-menu ng-if="showPickTagMenuData"></pick-tag-menu>
                 
             </div>
             
-            <div class="navigation-controls">
-                <a class="button2" ng-click="scrollTo('prev')">
-                    <svg class="button2__icon" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
-                        width="128px" height="128px" viewBox="0 0 128 128" enable-background="new 0 0 128 128" xml:space="preserve">
-                    <path class="button2__icon-obj"
-                        d="m 30.850122,89.215712 c -2.667209,2.637732 -6.979481,1.867078 -9.646681,-0.770654 -2.657826,-2.635052 -2.661842,-7.680466 0,-10.319537 L 59.717809,40.382778 c 2.663184,-2.636389 6.982152,-2.636389 9.646677,0 l 38.510344,37.741404 c 2.66453,2.64041 2.66453,7.681805 0,10.319537 -2.66318,2.637731 -6.97947,3.408385 -9.641311,0.771993 L 64.540478,58.264895 z"/>
-                    </svg>
-                </a>
-                <a class="button2" ng-click="scrollTo('next')">
-                    <svg class="button2__icon" version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px"
-                        width="128px" height="128px" viewBox="0 0 128 128" enable-background="new 0 0 128 128" xml:space="preserve">
-                    <path class="button2__icon-obj"
-                        d="m 98.231673,40.040094 c 2.667207,-2.637732 6.979487,-1.867079 9.646677,0.770652 2.65783,2.635054 2.66185,7.680467 0,10.319539 L 69.363986,88.873026 c -2.663184,2.63639 -6.982153,2.63639 -9.646678,0 L 21.206959,51.131623 c -2.664525,-2.64041 -2.664525,-7.681805 0,-10.319537 2.663185,-2.637731 6.979474,-3.408384 9.641318,-0.771992 L 64.541318,70.99091 z"/>
-                    </svg>
-                </a>
-            </div>
+            <pick-tag-menu ng-if="showPickTagMenuData"></pick-tag-menu>
             
+        </div>
+        
     </div>
 
 </div>

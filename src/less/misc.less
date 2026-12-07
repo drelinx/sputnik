@@ -22,32 +22,87 @@
 
 // ABOUT SCREEN
 //-------------------------------------
-.about__donation-button {
+.about__header {
+    margin-bottom: 1.25rem;
+}
+.about__logo-lockup {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-align-items: center;
+    align-items: center;
+    gap: 0.65rem;
+}
+.about__logo-mark {
+    -webkit-flex: 0 0 auto;
+    flex: 0 0 auto;
     display: block;
-    position: relative;
-    margin-top: 2rem;
-    padding: 1.2rem 1rem 0.3rem 1rem;
+}
+.about__logo-text {
+    display: -webkit-flex;
+    display: flex;
+    -webkit-flex-direction: column;
+    flex-direction: column;
+    -webkit-justify-content: center;
+    justify-content: center;
+}
+.about__logo-title {
+    margin: 0 !important;
+    font-family: Georgia, Cambria, "Times New Roman", serif;
     font-weight: 700;
-    text-align: center;
-    border: 1px solid #9e9e9e;
-    border-radius: 0.5rem;
-    &:hover {
-        color: darken(@anchorHoverColor, 20%);
-        .about__donation-button-mask {
-            background-color: fade(@anchorHoverColor, 7%);
+    font-size: 2.05rem;
+    line-height: 1.02;
+    letter-spacing: -0.02em;
+    color: #19191b;
+}
+.about__tagline {
+    margin-top: 0.18rem;
+    font-size: 0.66rem;
+    line-height: 1.2;
+    color: #777777;
+    letter-spacing: 0.02em;
+}
+.about__version {
+    margin-top: 0.65rem !important;
+    color: #555555;
+    font-size: 0.85rem;
+}
+.about__disclaimer {
+    margin: 1rem 0 1.4rem;
+    padding: 0.85rem 1rem;
+    background: #fafafa;
+    border: 1px solid #e6e6e6;
+    border-left: 3px solid #462e3c;
+    border-radius: 0.35rem;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: #333333;
+    p {
+        margin: 0.4rem 0;
+        &:first-child {
+            margin-top: 0;
+        }
+        &:last-child {
+            margin-bottom: 0;
         }
     }
-    img {
-        margin: 0.6rem;
-        vertical-align: middle;
-    }
 }
-.about__donation-button-mask {
-    position: absolute;
-    top: 0;
-    left: 0;
-    width: 100%;
-    height: 100%;
+.about__disclaimer-note {
+    color: #666666;
+}
+.about__donationware-struck {
+    margin-top: 1.4rem;
+    padding-top: 1rem;
+    border-top: 1px dashed #dcdcdc;
+    color: #7a7a7a;
+    h2,
+    h3,
+    p {
+        text-decoration: line-through;
+    }
+    h2 {
+        font-size: 1.25rem;
+        margin-top: 0;
+    }
 }
 
 // CONTROLS SCREEN
@@ -57,6 +112,20 @@
         vertical-align: middle;
         margin-right: 0.8rem;
     }
+}
+.controls_key-badge {
+    display: inline-block;
+    min-width: 2.1rem;
+    padding: 0.25rem 0.5rem;
+    margin-right: 0.8rem;
+    text-align: center;
+    font-family: Consolas, monospace;
+    font-weight: 700;
+    font-size: 0.9rem;
+    color: #462e3c;
+    background: #f3f3f3;
+    border: 1px solid #cccccc;
+    border-radius: 0.35rem;
 }
 
 // UPDATE SCREEN
@@ -78,4 +147,9 @@
         padding-bottom: 0.3rem;
         border-bottom: 1px dashed #cfcfcf;
     }
+}
+.settings__hint {
+    color: #6f6f6f;
+    font-size: 0.85rem;
+    line-height: 1.45;
 }

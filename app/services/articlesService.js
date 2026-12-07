@@ -39,8 +39,31 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
         return false;
     }
     
-    function decorateTag(tag) {
+    var TAG_PALETTE = [
+        { bg: '#eaf5f6', border: '#c2dfe3', text: '#16606a' },
+        { bg: '#f5ecf2', border: '#dec3d5', text: '#572d49' },
+        { bg: '#fdf2e4', border: '#efd1aa', text: '#8f5209' },
+        { bg: '#ebf6ec', border: '#c2e1c6', text: '#22622e' },
+        { bg: '#ecf1fb', border: '#c5d4f1', text: '#2a4987' },
+        { bg: '#fcedf1', border: '#f0c2cf', text: '#941e44' },
+        { bg: '#f3edfa', border: '#d5c2ec', text: '#523080' },
+        { bg: '#fef5e6', border: '#f1d6a7', text: '#805612' },
+        { bg: '#e9f6f2', border: '#bae1d6', text: '#16614f' },
+        { bg: '#f8efeb', border: '#e6cac0', text: '#7f3c24' }
+    ];
+    
+    function decorateTag(tag, index) {
         tag.id = tag._id;
+        var colorIdx = (typeof tag.colorIndex === 'number' && tag.colorIndex >= 0)
+            ? (tag.colorIndex % TAG_PALETTE.length)
+            : (typeof index === 'number' ? index % TAG_PALETTE.length : 0);
+        var palette = TAG_PALETTE[colorIdx];
+        tag.color = palette;
+        tag.colorStyle = {
+            backgroundColor: palette.bg,
+            borderColor: palette.border,
+            color: palette.text
+        };
         tag.setName = function (newName) {
             return articlesStorage.changeTagName(tag.id, newName)
             .then(function (result) {
@@ -72,7 +95,9 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
         
         articlesStorage.getTags()
         .then(function (refreshedTags) {
-            refreshedTags.forEach(decorateTag);
+            refreshedTags.forEach(function (t, idx) {
+                decorateTag(t, idx);
+            });
             tags = refreshedTags;
             $rootScope.$broadcast('tagsListChanged');
             deferred.resolve();
@@ -81,10 +106,108 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
         return deferred.promise;
     }
     
+    var stats = {
+        byFeed: {},
+        totalArticles: 0,
+        totalUnread: 0,
+        totalSaved: 0,
+        totalDeleted: 0,
+        todayCount: 0
+    };
+    
+    function refreshStats() {
+        return articlesStorage.getStats()
+        .then(function (result) {
+            if (result) {
+                stats.byFeed = result.byFeed || {};
+                stats.totalArticles = result.totalArticles || 0;
+                stats.totalUnread = result.totalUnread || 0;
+                stats.totalSaved = result.totalSaved || 0;
+                stats.totalDeleted = result.totalDeleted || 0;
+                stats.todayCount = result.todayCount || 0;
+                feedsService.feeds.forEach(function (feed) {
+                    var info = stats.byFeed[feed.url];
+                    feed.totalArticlesCount = info ? info.total : 0;
+                    if (info && typeof info.unread === 'number') {
+                        feed.unreadArticlesCount = info.unread;
+                    }
+                });
+                $rootScope.$broadcast('statsUpdated', stats);
+            }
+            return stats;
+        });
+    }
+    
+    function stripHtml(html) {
+        return String(html || '')
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim();
+    }
+    
+    function extractExcerpt(html) {
+        var plain = stripHtml(html);
+        if (plain.length <= 155) {
+            return plain;
+        }
+        return plain.slice(0, 152).replace(/\s+\S*$/, '') + '...';
+    }
+    
+    function computeReadingTime(html) {
+        var plain = stripHtml(html);
+        if (!plain) {
+            return 1;
+        }
+        var words = plain.split(/\s+/).length;
+        return Math.max(1, Math.round(words / 210));
+    }
+    
+    function extractThumbnail(html) {
+        var match = String(html || '').match(/<img[^>]+src=["']([^"']+)["']/i);
+        return match ? match[1] : null;
+    }
+    
+    function formatRelativeTime(ts) {
+        if (!ts) { return ''; }
+        var diff = Math.max(0, Date.now() - ts);
+        var min = Math.floor(diff / 60000);
+        if (min < 1) { return 'just now'; }
+        if (min < 60) { return min + 'm ago'; }
+        var hrs = Math.floor(min / 60);
+        if (hrs < 24) { return hrs + 'h ago'; }
+        var days = Math.floor(hrs / 24);
+        if (days < 7) { return days + 'd ago'; }
+        return new Date(ts).toLocaleDateString();
+    }
+    
+    function daysLeftInTrash(deletedAt) {
+        if (!deletedAt) { return 7; }
+        var msLeft = (7 * 24 * 60 * 60 * 1000) - (Date.now() - deletedAt);
+        return Math.max(1, Math.ceil(msLeft / (24 * 60 * 60 * 1000)));
+    }
+    
+    function getSiteHost(url) {
+        try {
+            return new URL(url).hostname.replace(/^www\./, '');
+        } catch (e) {
+            return '';
+        }
+    }
+    
     function decorateArticle(art) {
         art.id = 'article-' + art._id;
         art.content = art.content || '';
         art.pubDate = new Date(art.pubTime);
+        art.relativeTime = formatRelativeTime(art.pubTime);
+        art.formattedDate = art.pubDate.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+        art.siteHost = getSiteHost(art.link || art.feedUrl);
+        art.isSaved = Boolean(art.isSaved);
+        art.isDeleted = Boolean(art.isDeleted);
+        art.trashDaysLeft = art.isDeleted ? daysLeftInTrash(art.deletedAt) : null;
+        art.note = art.note || '';
+        art.readingTime = computeReadingTime(art.content);
+        art.excerpt = extractExcerpt(art.content);
+        art.thumbnail = extractThumbnail(art.content);
         
         art.tags = mapTagIdsToTags(art.tags);
         
@@ -98,10 +221,72 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
                 return recountUnread(that.feed ? that.feed.url : that.feedUrl);
             })
             .then(function () {
+                return refreshStats();
+            })
+            .then(function () {
                 $rootScope.$broadcast('articleReadStateChanged', art);
                 deferred.resolve();
             });
             
+            return deferred.promise;
+        };
+        
+        art.setIsSaved = function (newIsSaved) {
+            var deferred = Q.defer();
+            this.isSaved = Boolean(newIsSaved);
+            articlesStorage.setArticleSaveState(this.guid, this.isSaved)
+            .then(function () {
+                return refreshStats();
+            })
+            .then(function () {
+                $rootScope.$broadcast('articleSaveStateChanged', art);
+                deferred.resolve();
+            });
+            return deferred.promise;
+        };
+        
+        art.setIsDeleted = function (newIsDeleted) {
+            var deferred = Q.defer();
+            var flag = newIsDeleted !== false;
+            this.isDeleted = flag;
+            this.deletedAt = flag ? Date.now() : null;
+            this.trashDaysLeft = flag ? 7 : null;
+            var that = this;
+            articlesStorage.setArticleDeleteState(this.guid, flag)
+            .then(function () {
+                return recountUnread(that.feed ? that.feed.url : that.feedUrl);
+            })
+            .then(function () {
+                return refreshStats();
+            })
+            .then(function () {
+                $rootScope.$broadcast('articleDeleteStateChanged', art);
+                deferred.resolve();
+            });
+            return deferred.promise;
+        };
+        
+        art.deleteForever = function () {
+            var deferred = Q.defer();
+            articlesStorage.deleteArticleForever(this.guid)
+            .then(function () {
+                return refreshStats();
+            })
+            .then(function () {
+                $rootScope.$broadcast('articleDeletedForever', art);
+                deferred.resolve();
+            });
+            return deferred.promise;
+        };
+        
+        art.saveNote = function (noteText) {
+            var deferred = Q.defer();
+            this.note = noteText ? String(noteText).trim() : '';
+            articlesStorage.setArticleNote(this.guid, this.note)
+            .then(function () {
+                $rootScope.$broadcast('articleNoteChanged', art);
+                deferred.resolve();
+            });
             return deferred.promise;
         };
         
@@ -147,6 +332,7 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
     //-----------------------------------------------------
     
     reloadTags();
+    refreshStats();
     
     feedsService.feeds.map(function (feed) {
         recountUnread(feed.url);
@@ -160,6 +346,9 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
         return articlesStorage.digest(feedUrl, harvestedArticles)
         .then(function () {
             return recountUnread(feedUrl);
+        })
+        .then(function () {
+            return refreshStats();
         });
     }
     
@@ -178,12 +367,37 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
         return deferred.promise;
     }
     
-    function markAllAsReadInFeeds(feedUrls) {
-        return articlesStorage.markAllAsRead(feedUrls)
+    function markAllAsReadInFeeds(feedUrls, olderThanTime) {
+        return articlesStorage.markAllAsRead(feedUrls, olderThanTime)
         .then(function () {
             return Q.all(feedUrls.map(function (feedUrl) {
                 return recountUnread(feedUrl);
             }));
+        })
+        .then(function () {
+            return refreshStats();
+        });
+    }
+    
+    function cleanArticlesInFeeds(feedUrls, olderThanTime) {
+        return articlesStorage.cleanArticles(feedUrls, olderThanTime)
+        .then(function (res) {
+            return Q.all(feedUrls.map(function (feedUrl) {
+                return recountUnread(feedUrl);
+            }))
+            .then(function () {
+                return refreshStats();
+            })
+            .then(function () {
+                return res;
+            });
+        });
+    }
+    
+    function emptyTrash() {
+        return articlesStorage.emptyTrash()
+        .then(function (res) {
+            return refreshStats().then(function () { return res; });
         });
     }
     
@@ -201,21 +415,153 @@ sputnik.factory('articlesService', function ($rootScope, articlesStorage, feedsS
         return deferred.promise;
     }
     
+    function exportSavedMarkdown() {
+        return articlesStorage.exportAll().then(function (data) {
+            var tagMap = {};
+            (data.tags || []).forEach(function (t) { tagMap[t._id] = t.name; });
+            var saved = (data.articles || []).filter(function (a) { return a.isSaved; });
+            saved.sort(function (a, b) { return (b.savedAt || b.pubTime) - (a.savedAt || a.pubTime); });
+            
+            var lines = [];
+            lines.push('# Sputnik Saved Reading Digest');
+            lines.push('');
+            lines.push('_Exported ' + new Date().toLocaleString() + ' (' + saved.length + ' saved stories)_');
+            lines.push('');
+            
+            saved.forEach(function (art) {
+                var feed = feedsService.getFeedByUrl(art.feedUrl);
+                var feedTitle = feed ? feed.title : art.feedUrl;
+                var dateStr = art.pubTime ? new Date(art.pubTime).toLocaleDateString() : '';
+                lines.push('## ' + (art.title || 'Untitled'));
+                lines.push('');
+                lines.push('- **Source:** ' + feedTitle + (dateStr ? ' (' + dateStr + ')' : ''));
+                if (art.link) {
+                    lines.push('- **Link:** ' + art.link);
+                }
+                if (Array.isArray(art.tags) && art.tags.length > 0) {
+                    var tagNames = art.tags.map(function (id) { return tagMap[id]; }).filter(Boolean);
+                    if (tagNames.length > 0) {
+                        lines.push('- **Tags:** ' + tagNames.join(', '));
+                    }
+                }
+                if (art.note) {
+                    lines.push('');
+                    lines.push('> **Marginal Note:** ' + art.note);
+                }
+                var excerpt = stripHtml(art.content);
+                if (excerpt) {
+                    lines.push('');
+                    lines.push(excerpt.slice(0, 600) + (excerpt.length > 600 ? '...' : ''));
+                }
+                lines.push('');
+                lines.push('---');
+                lines.push('');
+            });
+            
+            return lines.join('\n');
+        });
+    }
+    
+    function exportWorkspaceSnapshot(config) {
+        return articlesStorage.exportAll().then(function (data) {
+            var rawFeeds = feedsService.exportRaw();
+            return {
+                app: 'Sputnik',
+                version: config.version,
+                exportedAt: new Date().toISOString(),
+                categories: rawFeeds.categories,
+                feeds: rawFeeds.feeds,
+                articles: data.articles || [],
+                tags: data.tags || [],
+                preferences: {
+                    articlesPerPage: config.articlesPerPage,
+                    keepArticlesForMonths: config.keepArticlesForMonths,
+                    keepTaggedArticlesForever: config.keepTaggedArticlesForever,
+                    keepSavedArticlesForever: config.keepSavedArticlesForever,
+                    readingSurface: config.readingSurface,
+                    readingTypeface: config.readingTypeface,
+                    readingFontSize: config.readingFontSize,
+                    readingWidth: config.readingWidth,
+                    openingDropCaps: config.openingDropCaps,
+                    streamViewMode: config.streamViewMode,
+                    streamExcerpts: config.streamExcerpts,
+                    streamThumbnails: config.streamThumbnails,
+                    keepReadArticlesInList: config.keepReadArticlesInList,
+                    customSurfaceBg: config.customSurfaceBg,
+                    customSurfaceFg: config.customSurfaceFg
+                }
+            };
+        });
+    }
+    
+    function restoreWorkspaceSnapshot(snapshot, config) {
+        if (!snapshot || !Array.isArray(snapshot.feeds) || !Array.isArray(snapshot.articles)) {
+            var d = Q.defer();
+            d.reject(new Error('Invalid snapshot'));
+            return d.promise;
+        }
+        return articlesStorage.restoreWorkspace(snapshot.articles, snapshot.tags || [])
+        .then(function () {
+            feedsService.replaceWorkspace(snapshot.categories || [], snapshot.feeds || []);
+            if (snapshot.preferences) {
+                var prefs = snapshot.preferences;
+                ['articlesPerPage', 'keepArticlesForMonths', 'keepTaggedArticlesForever',
+                 'keepSavedArticlesForever', 'readingSurface', 'readingTypeface',
+                 'readingFontSize', 'readingWidth', 'openingDropCaps',
+                 'streamViewMode', 'streamExcerpts', 'streamThumbnails',
+                 'keepReadArticlesInList', 'customSurfaceBg', 'customSurfaceFg'].forEach(function (key) {
+                    if (prefs[key] !== undefined) {
+                        config[key] = prefs[key];
+                    }
+                });
+            }
+            return reloadTags();
+        })
+        .then(function () {
+            return refreshStats();
+        });
+    }
+    
+    function loadSampleLibrary() {
+        return articlesStorage.seedSampleWorkspace()
+        .then(function (res) {
+            feedsService.replaceWorkspace(res.categories || [], res.feeds || []);
+            return reloadTags();
+        })
+        .then(function () {
+            return refreshStats();
+        });
+    }
+    
     return  {
         get dbSize() {
             return articlesStorage.getDbSize();
         },
+        get stats() {
+            return stats;
+        },
         
         digest: digest,
+        refreshStats: refreshStats,
+        getDetailedStats: function () {
+            return articlesStorage.getDetailedStats();
+        },
         
         getArticles: getArticles,
         markAllAsReadInFeeds: markAllAsReadInFeeds,
+        cleanArticlesInFeeds: cleanArticlesInFeeds,
+        emptyTrash: emptyTrash,
         removeAllForFeed: articlesStorage.removeAllForFeed,
         removeOlderThan: articlesStorage.removeOlderThan,
+        
+        exportSavedMarkdown: exportSavedMarkdown,
+        exportWorkspaceSnapshot: exportWorkspaceSnapshot,
+        restoreWorkspaceSnapshot: restoreWorkspaceSnapshot,
+        loadSampleLibrary: loadSampleLibrary,
         
         get allTags() {
             return tags || [];
         },
-        addTag: addTag,
+        addTag: addTag
     };
 });

@@ -1,51 +1,114 @@
 'use strict';
 
-function ImportExportCtrl($scope, $location, feedsService) {
+function ImportExportCtrl($scope, $location, feedsService, articlesService, config) {
     
     $scope.state = 'waitingForUser';
-    
     $scope.exportVisible = (feedsService.feeds.length > 0);
+    $scope.stats = articlesService.stats;
     
-    $scope.openImportDialog = function () {
-        angular.element('#selectedOpmlPath').trigger('click');
-    };
-    
-    angular.element('#selectedOpmlPath').change(function () {
-        var inputEl = this;
-        var file = inputEl.files && inputEl.files[0];
-        if (!file) {
-            return;
-        }
-        var reader = new FileReader();
-        reader.onload = function (evt) {
-            var opmlFileContent = evt.target.result;
-            inputEl.value = '';
-            $scope.$apply(function () {
-                if (feedsService.isValidOpml(opmlFileContent)) {
-                    feedsService.importOpml(opmlFileContent);
-                    $location.path('/');
-                } else {
-                    $scope.state = 'importFileInvalid';
-                }
-            });
-        };
-        reader.readAsText(file, 'utf-8');
-    });
-    
-    $scope.openExportDialog = function () {
-        var opmlData = feedsService.exportOpml();
-        var blob = new Blob([opmlData], { type: 'application/xml;charset=utf-8' });
+    function downloadTextFile(filename, content, mimeType) {
+        var blob = new Blob([content], { type: mimeType || 'text/plain;charset=utf-8' });
         var url = URL.createObjectURL(blob);
         var a = document.createElement('a');
         a.href = url;
-        a.download = 'sputnik-feeds.opml.xml';
+        a.download = filename;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         setTimeout(function () {
             URL.revokeObjectURL(url);
         }, 1000);
+    }
+    
+    $scope.openImportDialog = function () {
+        angular.element('#selectedOpmlPath').trigger('click');
+    };
+    
+    $scope.openRestoreSnapshotDialog = function () {
+        angular.element('#restoreSnapshotPath').trigger('click');
+    };
+    
+    setTimeout(function () {
+        angular.element('#selectedOpmlPath').on('change', function () {
+            var inputEl = this;
+            var file = inputEl.files && inputEl.files[0];
+            if (!file) {
+                return;
+            }
+            var reader = new FileReader();
+            reader.onload = function (evt) {
+                var opmlFileContent = evt.target.result;
+                inputEl.value = '';
+                $scope.$apply(function () {
+                    if (feedsService.isValidOpml(opmlFileContent)) {
+                        feedsService.importOpml(opmlFileContent);
+                        $location.path('/');
+                    } else {
+                        $scope.state = 'importFileInvalid';
+                    }
+                });
+            };
+            reader.readAsText(file, 'utf-8');
+        });
+        
+        angular.element('#restoreSnapshotPath').on('change', function () {
+            var inputEl = this;
+            var file = inputEl.files && inputEl.files[0];
+            if (!file) {
+                return;
+            }
+            var reader = new FileReader();
+            reader.onload = function (evt) {
+                var raw = evt.target.result;
+                inputEl.value = '';
+                try {
+                    var parsed = JSON.parse(raw);
+                    articlesService.restoreWorkspaceSnapshot(parsed, config).then(function () {
+                        $scope.$apply(function () {
+                            $scope.$emit('showNotification', 'Workspace snapshot restored.');
+                            $location.path('/');
+                        });
+                    }, function () {
+                        $scope.$apply(function () {
+                            $scope.state = 'snapshotFileInvalid';
+                        });
+                    });
+                } catch (e) {
+                    $scope.$apply(function () {
+                        $scope.state = 'snapshotFileInvalid';
+                    });
+                }
+            };
+            reader.readAsText(file, 'utf-8');
+        });
+    }, 0);
+    
+    $scope.openExportDialog = function () {
+        var opmlData = feedsService.exportOpml();
+        downloadTextFile('sputnik-feeds.opml.xml', opmlData, 'application/xml;charset=utf-8');
         $scope.state = 'exportDone';
     };
     
+    $scope.exportSavedMarkdown = function () {
+        articlesService.exportSavedMarkdown().then(function (md) {
+            downloadTextFile('sputnik-saved-digest.md', md, 'text/markdown;charset=utf-8');
+            $scope.state = 'markdownDone';
+        });
+    };
+    
+    $scope.exportWorkspaceSnapshot = function () {
+        articlesService.exportWorkspaceSnapshot(config).then(function (snapshot) {
+            downloadTextFile('sputnik-workspace-backup.json', JSON.stringify(snapshot, null, 2), 'application/json;charset=utf-8');
+            $scope.state = 'snapshotDone';
+        });
+    };
+    
+    $scope.loadSampleLibrary = function () {
+        articlesService.loadSampleLibrary().then(function () {
+            $scope.$emit('showNotification', 'Sample editorial library loaded.');
+            $location.path('/');
+        });
+    };
+    
+    articlesService.refreshStats();
 }

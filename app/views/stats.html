@@ -1,0 +1,401 @@
+<div class="two-columns">
+    
+    <div class="column-one">
+        <div class="toolbar-on-left__container">
+            <div class="toolbar-on-left">
+                <a class="button2" href="#/">Go back</a>
+            </div>
+        </div>
+    </div>
+    
+    <div class="column-two  column-two--wide">
+    <div class="text  scroll  organize__scroll">
+        <div class="organize__container">
+            
+            <div class="organize__header">
+                <div>
+                    <h1>Feed Stats</h1>
+                    <p class="organize__subtitle">Visual insights, reading pace, dormant or dead feeds, and folder/tag distributions.</p>
+                </div>
+                <div class="stats__header-actions">
+                    <a class="button2"
+                       ng-click="checkAllFeedsHealth()"
+                       ng-class="{'button2--inactive': checkingHealth || summary.totalFeeds == 0}">
+                        {{checkingHealth ? 'Checking health...' : 'Check feed health'}}
+                    </a>
+                    <a class="button2" ng-click="loadStats()">Refresh</a>
+                    <a class="button2  button2--primary" href="#/manage">Manage feeds</a>
+                </div>
+            </div>
+            
+            <div class="manage__tabs">
+                <a class="manage__tab"
+                   ng-class="{'manage__tab--active': activeTab == 'overview'}"
+                   ng-click="setActiveTab('overview')">
+                    Overview &amp; Feeds
+                    <span class="manage__tab-count">{{summary.totalFeeds || 0}}</span>
+                </a>
+                <a class="manage__tab"
+                   ng-class="{'manage__tab--active': activeTab == 'breakdown'}"
+                   ng-click="setActiveTab('breakdown')">
+                    Folders &amp; Tags
+                    <span class="manage__tab-count">{{(folderRows.length || 0) + (tagRows.length || 0)}}</span>
+                </a>
+            </div>
+            
+            <div ng-if="loading" class="stats__loading">
+                Calculating feed statistics...
+            </div>
+            
+            <!-- PANE 1: OVERVIEW, VISUAL INSIGHTS, DORMANT/DEAD FEEDS & PER-FEED TABLE -->
+            <div ng-if="!loading && activeTab == 'overview'" class="manage__pane">
+                
+                <!-- Top Summary Metrics -->
+                <div class="organize__stats-grid">
+                    <div class="organize__stat-card">
+                        <div class="organize__stat-label">Subscriptions</div>
+                        <div class="organize__stat-value">{{summary.totalFeeds || 0}}</div>
+                        <div class="stats__stat-sub">{{summary.activeFeeds}} active &middot; {{summary.pausedFeeds}} paused &middot; {{summary.foldersCount}} folders</div>
+                    </div>
+                    <div class="organize__stat-card">
+                        <div class="organize__stat-label">Unread backlog</div>
+                        <div class="organize__stat-value">{{summary.totalUnread || 0}}</div>
+                        <div class="stats__stat-sub">{{summary.unreadDuration}} est. reading &middot; {{summary.readPercent}}% read</div>
+                    </div>
+                    <div class="organize__stat-card">
+                        <div class="organize__stat-label">Dormant &amp; dead feeds</div>
+                        <div class="organize__stat-value" ng-class="{'stats__stat-value--alert': summary.dormantAndDeadCount > 0}">{{summary.dormantAndDeadCount || 0}}</div>
+                        <div class="stats__stat-sub">{{summary.dormantFeedsCount || 0}} dormant &middot; {{summary.deadFeedsCount || 0}} dead/error</div>
+                    </div>
+                    <div class="organize__stat-card">
+                        <div class="organize__stat-label">Archive footprint</div>
+                        <div class="organize__stat-value">{{summary.dbSizeFormatted || '0 B'}}</div>
+                        <div class="stats__stat-sub">{{summary.totalArticles}} stories &middot; {{summary.totalDeleted}} in Recycle Bin</div>
+                    </div>
+                </div>
+                
+                <!-- Visual Insights Graphics -->
+                <div class="stats__visuals-grid">
+                    <!-- Chart 1: 14-Day Publication Cadence -->
+                    <div class="stats__visual-card">
+                        <div class="organize__section-head">
+                            <h2>14-Day Story Volume</h2>
+                            <span class="organize__section-hint">{{summary.last7d}} in last 7d</span>
+                        </div>
+                        <svg class="stats__svg-bars" viewBox="0 0 340 112" preserveAspectRatio="none">
+                            <line x1="0" y1="94" x2="340" y2="94" stroke="#e5e5e5" stroke-width="1"/>
+                            <g ng-repeat="bar in dailyBars">
+                                <rect ng-attr-x="{{bar.x}}"
+                                      ng-attr-y="{{bar.y}}"
+                                      width="16"
+                                      ng-attr-height="{{bar.height}}"
+                                      rx="2"
+                                      ng-attr-fill="{{bar.isZero ? '#ececec' : '#1a93a0'}}">
+                                    <title>{{bar.label}}: {{bar.count}} {{bar.count == 1 ? 'story' : 'stories'}}</title>
+                                </rect>
+                                <text ng-if="bar.count > 0"
+                                      ng-attr-x="{{bar.x + 8}}"
+                                      ng-attr-y="{{bar.y - 3}}"
+                                      text-anchor="middle"
+                                      font-size="7.5"
+                                      fill="#555555">{{bar.count}}</text>
+                                <text ng-if="bar.shortLabel"
+                                      ng-attr-x="{{bar.x + 8}}"
+                                      y="107"
+                                      text-anchor="middle"
+                                      font-size="8"
+                                      fill="#888888">{{bar.shortLabel}}</text>
+                            </g>
+                        </svg>
+                    </div>
+                    
+                    <!-- Chart 2: Read Progress & Feed Health Donuts -->
+                    <div class="stats__visual-card">
+                        <div class="organize__section-head">
+                            <h2>Reading &amp; Health Split</h2>
+                            <span class="organize__section-hint">{{summary.totalSaved}} saved &middot; {{summary.totalNotes}} notes</span>
+                        </div>
+                        <div class="stats__donuts-row">
+                            <div class="stats__donut-block">
+                                <svg class="stats__svg-donut" viewBox="0 0 84 84">
+                                    <circle cx="42" cy="42" r="32" fill="none" stroke="#eeeeee" stroke-width="10"/>
+                                    <circle cx="42" cy="42" r="32" fill="none" stroke="#1a93a0" stroke-width="10"
+                                            stroke-linecap="round"
+                                            transform="rotate(-90 42 42)"
+                                            ng-attr-stroke-dasharray="{{charts.readDashArray}}"/>
+                                    <text x="42" y="45" text-anchor="middle" font-size="14" font-weight="700" fill="#1f1a1d">{{summary.readPercent}}%</text>
+                                </svg>
+                                <div class="stats__donut-caption">Read completion</div>
+                                <div class="stats__donut-sub">{{summary.totalRead}} read / {{summary.totalUnread}} unread</div>
+                            </div>
+                            
+                            <div class="stats__donut-block">
+                                <svg class="stats__svg-donut" viewBox="0 0 84 84">
+                                    <circle cx="42" cy="42" r="32" fill="none" stroke="#eeeeee" stroke-width="10"/>
+                                    <circle ng-repeat="seg in charts.healthSegments"
+                                            cx="42" cy="42" r="32" fill="none"
+                                            ng-attr-stroke="{{seg.color}}"
+                                            stroke-width="10"
+                                            transform="rotate(-90 42 42)"
+                                            ng-attr-stroke-dasharray="{{seg.dashArray}}"
+                                            ng-attr-stroke-dashoffset="{{seg.dashOffset}}">
+                                        <title>{{seg.label}}: {{seg.value}}</title>
+                                    </circle>
+                                    <text x="42" y="45" text-anchor="middle" font-size="14" font-weight="700" fill="#1f1a1d">{{summary.totalFeeds}}</text>
+                                </svg>
+                                <div class="stats__donut-caption">Feed health</div>
+                                <div class="stats__health-legend">
+                                    <span class="stats__legend-dot stats__legend-dot--active"></span>{{charts.healthyFeedsCount}}
+                                    <span class="stats__legend-dot stats__legend-dot--dormant"></span>{{charts.dormantFeedsCount}}
+                                    <span class="stats__legend-dot stats__legend-dot--dead"></span>{{charts.deadFeedsCount}}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Chart 3: Top Feeds Stacked Volume -->
+                    <div class="stats__visual-card">
+                        <div class="organize__section-head">
+                            <h2>Volume Leaders</h2>
+                            <span class="organize__section-hint">Read vs unread</span>
+                        </div>
+                        <div ng-if="topFeedBars.length == 0" class="stats__empty-mini">No stories indexed yet.</div>
+                        <div ng-repeat="tb in topFeedBars" class="stats__stacked-row">
+                            <div class="stats__stacked-head">
+                                <span class="stats__stacked-title">{{tb.title}}</span>
+                                <span class="stats__stacked-num">{{tb.total}}</span>
+                            </div>
+                            <div class="stats__stacked-track">
+                                <div class="stats__stacked-read" ng-style="{width: tb.readWidthPct + '%'}" title="{{tb.read}} read"></div>
+                                <div class="stats__stacked-unread" ng-style="{width: tb.unreadWidthPct + '%'}" title="{{tb.unread}} unread"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Dormant & Dead Feeds Insight Section (Feedly-style) -->
+                <div class="stats__dormant-panel">
+                    <div class="organize__section-head">
+                        <h2>Dormant &amp; Dead Feeds</h2>
+                        <span class="organize__section-hint">Feeds silent for 90+ days or failing live checks</span>
+                    </div>
+                    
+                    <div ng-if="dormantDeadRows.length == 0" class="stats__healthy-note">
+                        All subscribed feeds are active and healthy &mdash; no dormant or dead feeds detected.
+                    </div>
+                    
+                    <div ng-if="dormantDeadRows.length > 0" class="stats__dormant-list">
+                        <div ng-repeat="dd in dormantDeadRows track by dd.url" class="stats__dormant-row">
+                            <div class="stats__dormant-left">
+                                <img ng-if="dd.favicon" ng-src="{{dd.favicon}}" class="organize__feed-icon"/>
+                                <span ng-if="!dd.favicon" class="organize__feed-monogram">{{dd.monogram}}</span>
+                                <div class="stats__dormant-info">
+                                    <div class="stats__dormant-title">{{dd.title}}</div>
+                                    <div class="stats__dormant-reason">{{dd.category}} &middot; {{dd.reason}}</div>
+                                </div>
+                            </div>
+                            <div class="stats__dormant-right">
+                                <span class="organize__health-badge" ng-class="'organize__health-badge--' + dd.statusBucket">{{dd.statusLabel}}</span>
+                                <span class="stats__dormant-count">{{dd.total}} stories</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Reading Pace & Misc Details -->
+                <div class="stats__panels-grid">
+                    <div class="stats__panel">
+                        <div class="organize__section-head">
+                            <h2>Reading Progress &amp; Activity</h2>
+                            <span class="organize__section-hint">{{summary.readPercent}}% completed</span>
+                        </div>
+                        
+                        <div class="stats__progress-wrap">
+                            <div class="stats__progress-bar">
+                                <div class="stats__progress-fill" ng-style="{width: summary.readPercent + '%'}"></div>
+                            </div>
+                            <div class="stats__progress-labels">
+                                <span>{{summary.totalRead}} read</span>
+                                <span>{{summary.totalUnread}} unread</span>
+                            </div>
+                        </div>
+                        
+                        <div class="stats__mini-grid">
+                            <div class="stats__mini-item">
+                                <div class="stats__mini-value">{{summary.last24h}}</div>
+                                <div class="stats__mini-label">Last 24h</div>
+                            </div>
+                            <div class="stats__mini-item">
+                                <div class="stats__mini-value">{{summary.last7d}}</div>
+                                <div class="stats__mini-label">Last 7 days</div>
+                            </div>
+                            <div class="stats__mini-item">
+                                <div class="stats__mini-value">{{summary.last30d}}</div>
+                                <div class="stats__mini-label">Last 30 days</div>
+                            </div>
+                            <div class="stats__mini-item">
+                                <div class="stats__mini-value">{{summary.avgWordsPerArticle}}</div>
+                                <div class="stats__mini-label">Avg words</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div class="stats__panel">
+                        <div class="organize__section-head">
+                            <h2>Misc Feed Details</h2>
+                            <span class="organize__section-hint">{{summary.totalWords}} total words indexed</span>
+                        </div>
+                        
+                        <div class="stats__kv-list">
+                            <div class="stats__kv-row">
+                                <span class="stats__kv-key">Feed sources</span>
+                                <span class="stats__kv-val">{{summary.liveFeeds}} live remote &middot; {{summary.offlineFeeds}} offline sample</span>
+                            </div>
+                            <div class="stats__kv-row">
+                                <span class="stats__kv-key">Stories with images</span>
+                                <span class="stats__kv-val">{{summary.totalWithImages}} / {{summary.totalArticles}}</span>
+                            </div>
+                            <div class="stats__kv-row">
+                                <span class="stats__kv-key">Audio / podcast items</span>
+                                <span class="stats__kv-val">{{summary.totalAudio}}</span>
+                            </div>
+                            <div class="stats__kv-row">
+                                <span class="stats__kv-key">Archived off-feed stories</span>
+                                <span class="stats__kv-val">{{summary.totalAbandoned}}</span>
+                            </div>
+                            <div class="stats__kv-row">
+                                <span class="stats__kv-key">Archive date range</span>
+                                <span class="stats__kv-val">{{summary.oldestPubDate}} &mdash; {{summary.newestPubDate}}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- Per-Feed Breakdown Table -->
+                <div class="stats__section">
+                    <div class="organize__section-head">
+                        <h2>Per-Feed Breakdown</h2>
+                        <span class="organize__section-hint">Click a column header to sort</span>
+                    </div>
+                    
+                    <div ng-if="feedRows.length == 0" class="organize__empty">
+                        No subscribed feeds yet. Add a feed or load the sample library to see per-feed statistics.
+                    </div>
+                    
+                    <div ng-if="feedRows.length > 0" class="organize__table-wrap">
+                        <table class="organize__table  stats__table">
+                            <thead>
+                                <tr>
+                                    <th class="stats__sortable" ng-click="setSort('title')">
+                                        Feed <span ng-if="sortKey == 'title'">{{sortDesc ? '&#9662;' : '&#9652;'}}</span>
+                                    </th>
+                                    <th>Folder</th>
+                                    <th>Status</th>
+                                    <th class="organize__col-num  stats__sortable" ng-click="setSort('total')">
+                                        Stories <span ng-if="sortKey == 'total'">{{sortDesc ? '&#9662;' : '&#9652;'}}</span>
+                                    </th>
+                                    <th class="organize__col-num  stats__sortable" ng-click="setSort('unread')">
+                                        Unread <span ng-if="sortKey == 'unread'">{{sortDesc ? '&#9662;' : '&#9652;'}}</span>
+                                    </th>
+                                    <th class="organize__col-num  stats__sortable" ng-click="setSort('readPercent')">
+                                        Read % <span ng-if="sortKey == 'readPercent'">{{sortDesc ? '&#9662;' : '&#9652;'}}</span>
+                                    </th>
+                                    <th class="organize__col-num  stats__sortable" ng-click="setSort('last7d')">
+                                        7d <span ng-if="sortKey == 'last7d'">{{sortDesc ? '&#9662;' : '&#9652;'}}</span>
+                                    </th>
+                                    <th class="organize__col-num  stats__sortable" ng-click="setSort('saved')">
+                                        Saved <span ng-if="sortKey == 'saved'">{{sortDesc ? '&#9662;' : '&#9652;'}}</span>
+                                    </th>
+                                    <th class="organize__col-checked  stats__sortable" ng-click="setSort('latestPubTime')">
+                                        Latest post <span ng-if="sortKey == 'latestPubTime'">{{sortDesc ? '&#9662;' : '&#9652;'}}</span>
+                                    </th>
+                                    <th class="organize__col-checked">Checked</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr ng-repeat="row in feedRows track by row.url"
+                                    class="organize__table-row"
+                                    ng-class="{'organize__feed--paused': row.paused}">
+                                    <td>
+                                        <div class="organize__pub-cell">
+                                            <img ng-if="row.favicon" ng-src="{{row.favicon}}" class="organize__feed-icon"/>
+                                            <span ng-if="!row.favicon" class="organize__feed-monogram">{{row.monogram}}</span>
+                                            <div class="organize__feed-main">
+                                                <span class="stats__feed-name">{{row.title}}</span>
+                                                <div class="organize__feed-meta">{{row.avgWords}} avg words &middot; {{row.withImages}} with images</div>
+                                            </div>
+                                        </div>
+                                    </td>
+                                    <td class="organize__feed-type">{{row.category}}</td>
+                                    <td>
+                                        <span class="organize__health-badge"
+                                              ng-class="'organize__health-badge--' + row.statusBadgeClass"
+                                              title="{{row.statusReason}}">
+                                            {{row.statusLabel}}
+                                        </span>
+                                    </td>
+                                    <td class="organize__col-num  organize__num">{{row.total}}</td>
+                                    <td class="organize__col-num  organize__num">
+                                        <span ng-class="{'stats__unread-badge': row.unread > 0}">{{row.unread}}</span>
+                                    </td>
+                                    <td class="organize__col-num  organize__num">{{row.readPercent}}%</td>
+                                    <td class="organize__col-num  organize__num">{{row.last7d}}</td>
+                                    <td class="organize__col-num  organize__num">{{row.saved}}</td>
+                                    <td class="organize__col-checked  organize__checked">{{row.latestPubLabel}}</td>
+                                    <td class="organize__col-checked  organize__checked">{{row.lastCheckedLabel}}</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                
+            </div>
+            
+            <!-- PANE 2: FOLDERS & TAGS BREAKDOWN -->
+            <div ng-if="!loading && activeTab == 'breakdown'" class="manage__pane">
+                <div class="organize__bottom-grid  stats__breakdown-grid">
+                    <div>
+                        <div class="organize__section-head">
+                            <h2>By Folder</h2>
+                            <span class="organize__section-hint">{{folderRows.length}} groups</span>
+                        </div>
+                        <div ng-if="folderRows.length == 0" class="organize__folders-empty">
+                            No folders or subscriptions yet.
+                        </div>
+                        <div ng-repeat="folder in folderRows track by folder.name" class="stats__bar-row">
+                            <div class="stats__bar-top">
+                                <span class="stats__bar-name">{{folder.name}}</span>
+                                <span class="stats__bar-meta">{{folder.feedsCount}} feeds &middot; {{folder.unread}} unread / {{folder.total}} total ({{folder.readPercent}}% read)</span>
+                            </div>
+                            <div class="stats__mini-bar">
+                                <div class="stats__mini-bar-fill" ng-style="{width: folder.sharePercent + '%'}"></div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <div>
+                        <div class="organize__section-head">
+                            <h2>By Tag</h2>
+                            <span class="organize__section-hint">{{tagRows.length}} tags</span>
+                        </div>
+                        <div ng-if="tagRows.length == 0" class="organize__folders-empty">
+                            No tags created yet.
+                        </div>
+                        <div ng-repeat="tag in tagRows track by tag.id" class="stats__bar-row">
+                            <div class="stats__bar-top">
+                                <span class="article__tag-item" ng-style="tag.colorStyle">{{tag.name}}</span>
+                                <span class="stats__bar-meta">{{tag.count}} {{tag.count == 1 ? 'story' : 'stories'}}</span>
+                            </div>
+                            <div class="stats__mini-bar">
+                                <div class="stats__mini-bar-fill  stats__mini-bar-fill--plum" ng-style="{width: tag.barPercent + '%'}"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+        </div>
+    </div>
+    </div>
+    
+</div>

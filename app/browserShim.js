@@ -229,6 +229,9 @@
                 url: url,
                 timeout: options.timeout || 20000
             });
+        },
+        checkHealth: function (url) {
+            return apiPost('/api/feed/health', { url: url });
         }
     };
 
@@ -440,9 +443,60 @@
                         isRead: readState
                     });
                 },
-                markAllAsRead: function (feedUrls) {
+                setArticleSaveState: function (guid, saveState) {
+                    return apiPost('/api/articles/save-state', {
+                        guid: guid,
+                        isSaved: saveState
+                    });
+                },
+                setArticleNote: function (guid, note) {
+                    return apiPost('/api/articles/note', {
+                        guid: guid,
+                        note: note
+                    });
+                },
+                getStats: function () {
+                    return apiGet('/api/articles/stats');
+                },
+                getDetailedStats: function () {
+                    return apiGet('/api/articles/detailed-stats');
+                },
+                exportAll: function () {
+                    return apiGet('/api/articles/export-all');
+                },
+                restoreWorkspace: function (articles, tags) {
+                    return apiPost('/api/workspace/restore', {
+                        articles: articles,
+                        tags: tags
+                    });
+                },
+                seedSampleWorkspace: function () {
+                    return apiPost('/api/workspace/seed-sample', {});
+                },
+                setArticleDeleteState: function (guid, isDeleted) {
+                    return apiPost('/api/articles/delete', {
+                        guid: guid,
+                        isDeleted: isDeleted
+                    });
+                },
+                deleteArticleForever: function (guid) {
+                    return apiPost('/api/articles/delete-forever', {
+                        guid: guid
+                    });
+                },
+                emptyTrash: function () {
+                    return apiPost('/api/articles/empty-trash', {});
+                },
+                cleanArticles: function (feedUrls, olderThanTime) {
+                    return apiPost('/api/articles/clean', {
+                        feedUrls: feedUrls,
+                        olderThanTime: olderThanTime
+                    });
+                },
+                markAllAsRead: function (feedUrls, olderThanTime) {
                     return apiPost('/api/articles/mark-all-read', {
-                        feedUrls: feedUrls
+                        feedUrls: feedUrls,
+                        olderThanTime: olderThanTime
                     });
                 },
                 countUnread: function (feedUrl) {
@@ -456,10 +510,11 @@
                         feedUrl: feedUrl
                     });
                 },
-                removeOlderThan: function (time, leaveTagged) {
+                removeOlderThan: function (time, leaveTagged, leaveSaved) {
                     return apiPost('/api/articles/remove-older-than', {
                         time: time,
-                        leaveTagged: leaveTagged
+                        leaveTagged: leaveTagged,
+                        leaveSaved: leaveSaved
                     }).then(function (res) {
                         return res.numRemoved;
                     });

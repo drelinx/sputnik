@@ -35,6 +35,9 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         var hoursSinceLast = (now - lastDownload) / (60 * 60 * 1000);
         
         feedsService.feeds.forEach(function (feed) {
+            if (feed.paused || (feed.url && feed.url.indexOf('sample://') === 0)) {
+                return;
+            }
             // if probability that there is something new on this feed is greater than 33%
             // put it into hi basket, otherwise into lo
             var feedAverageActivity = feed.averageActivity || 0;
@@ -225,6 +228,7 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
             var feed = feedsService.getFeedByUrl(url);
             if (feed) {
                 feed.averageActivity = calculateAverageActivity(result.articles);
+                feed.lastChecked = Date.now();
             }
             return articlesService.digest(url, result.articles);
         }, def.reject)
@@ -296,8 +300,32 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         return deferred.promise;
     }
     
+    function downloadFeedsSubset(feedUrls) {
+        var deferred = Q.defer();
+        var liveUrls = (feedUrls || []).filter(function (url) {
+            var feed = feedsService.getFeedByUrl(url);
+            return url && url.indexOf('sample://') !== 0 && (!feed || !feed.paused);
+        });
+        if (liveUrls.length === 0) {
+            deferred.resolve({ updated: 0 });
+            return deferred.promise;
+        }
+        isWorking = true;
+        fetchFeeds(liveUrls).then(function () {
+            isWorking = false;
+            deferred.resolve({ updated: liveUrls.length });
+        }, function (err) {
+            isWorking = false;
+            deferred.reject(err);
+        }, function (progress) {
+            deferred.notify(progress);
+        });
+        return deferred.promise;
+    }
+    
     return  {
         download: download,
+        downloadFeedsSubset: downloadFeedsSubset,
         get isWorking() {
             return isWorking;
         },
