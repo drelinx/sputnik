@@ -1,59 +1,176 @@
-<div class="two-columns">
+<div class="two-columns" ng-class="{'page--dark': config.uiDarkMode}">
     
     <div class="column-one">
         <div class="toolbar-on-left__container">
             <div class="toolbar-on-left">
-                <a class="button2" href="#/">Go back</a>
+                <a class="button2  button2--icon-only  ui-back-btn" href="#/" title="Go back" aria-label="Go back">
+                    <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                        <line x1="13" y1="8" x2="3.5" y2="8"/>
+                        <polyline points="7.5 3.8 3.2 8 7.5 12.2"/>
+                    </svg>
+                </a>
+                <a class="button2  button2--icon-only  ui-theme-toggle"
+                   ng-click="toggleUiDarkMode()"
+                   title="{{config.uiDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}}">
+                    <svg ng-if="!config.uiDarkMode" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M13.5 9.8A5.8 5.8 0 0 1 6.2 2.5a5.8 5.8 0 1 0 7.3 7.3Z"/>
+                    </svg>
+                    <svg ng-if="config.uiDarkMode" width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="8" cy="8" r="3"/>
+                        <line x1="8" y1="1.5" x2="8" y2="3"/>
+                        <line x1="8" y1="13" x2="8" y2="14.5"/>
+                        <line x1="1.5" y1="8" x2="3" y2="8"/>
+                        <line x1="13" y1="8" x2="14.5" y2="8"/>
+                        <line x1="3.4" y1="3.4" x2="4.5" y2="4.5"/>
+                        <line x1="11.5" y1="11.5" x2="12.6" y2="12.6"/>
+                        <line x1="12.6" y1="3.4" x2="11.5" y2="4.5"/>
+                        <line x1="4.5" y1="11.5" x2="3.4" y2="12.6"/>
+                    </svg>
+                </a>
             </div>
         </div>
     </div>
     
-    <div class="column-two  text">
+    <div class="column-two  text  scroll">
         
         <h1>Add feed</h1>
         
-        <div>
-            <p>Type or copy/paste link to website you want to subscribe to<br/>
-            (it could be URL to entire site, or direct link to RSS file).</p>
-            <input id="url-input" type="text" ng-model="url" ng-change="urlChange()"
-                   placeholder="Put link here" class="add-feed__url-input"/>
-            
-            <span class="add-feed__indicators">
-                <div class="spinner" ng-if="urlValidity == 'checking'"></div>
-                <img src="./visual/images/caution.svg" ng-if="urlValidity == 'no' || urlValidity == '404'"/>
-                <img src="./visual/images/correct.svg" ng-if="urlValidity == 'yes'"/>
-            </span>
-            
-            <p ng-show="urlValidity == '404'" class="add-feed__error">
-                This address returns "not found" (404). Are you sure you typed it correctly?
-            </p>
-            <p ng-show="urlValidity == 'connectionProblem'" class="add-feed__error">
-                This address doesn't exist, or there is problem with internet connection.
-                &nbsp; <button ng-click="urlChange()" class="inputty">Try again</button>
-            </p>
-            <p ng-show="urlValidity == 'no'" class="add-feed__error">
-                Sorry. I couldn't figure out any RSS feed on this address.<br/>
-                Try to find link to RSS feed on that site by yourself and paste it here.
-            </p>
-        </div>
+        <p class="add-feed__intro">Type or paste a website or RSS/Atom feed link, click Load to inspect it, and configure its source options.</p>
         
-        <div class="add-feed__pick-category">
-            <label>add this feed to category:</label>
-            <select ng-model="chosenCategory" ng-options="c.name for c in categories"></select>
-        </div>
-        <div ng-show="chosenCategory.value == '#addNewCategory#'"  class="add-feed__new-category">
-            <label>name of new category:</label>
-            <input type="text" ng-model="newCategory"/>
-        </div>
-        
-        <div class="add-feed__done-button">
-            <button ng-click="add()"
-                    ng-disabled="urlValidity != 'yes' || state == 'loadingFeed'">
-                Done!
-            </button>
-            <span class="add-feed__indicators">
-                <div class="spinner" ng-if="state == 'loadingFeed'"></div>
-            </span>
+        <div class="add-feed__form">
+            
+            <div class="add-feed__row">
+                <label class="add-feed__label" for="url-input">Feed URL</label>
+                <div class="add-feed__control">
+                    <div class="add-feed__url-group">
+                        <input id="url-input"
+                               type="text"
+                               ng-model="url"
+                               ng-change="urlChange()"
+                               ng-keydown="onUrlKeyDown($event)"
+                               placeholder="https://example.com/rss.xml"
+                               class="add-feed__url-input"/>
+                        <button type="button"
+                                class="inputty  add-feed__load-btn"
+                                ng-click="loadFeed()"
+                                ng-disabled="!url || urlValidity == 'checking'">
+                            Load
+                        </button>
+                        <span class="add-feed__indicators">
+                            <div class="spinner" ng-if="urlValidity == 'checking'"></div>
+                            <img src="./visual/images/caution.svg" ng-if="urlValidity == 'no' || urlValidity == '404'"/>
+                            <img src="./visual/images/correct.svg" ng-if="urlValidity == 'yes'"/>
+                        </span>
+                    </div>
+                    <p ng-show="urlValidity == '404'" class="add-feed__error">
+                        This address returns "not found" (404). Are you sure you typed it correctly?
+                    </p>
+                    <p ng-show="urlValidity == 'connectionProblem'" class="add-feed__error">
+                        This address doesn't exist, or there is a problem with the internet connection.
+                        &nbsp; <button type="button" ng-click="loadFeed()" class="inputty">Try again</button>
+                    </p>
+                    <p ng-show="urlValidity == 'no'" class="add-feed__error">
+                        Sorry. I couldn't figure out any RSS feed on this address.<br/>
+                        Try finding the direct RSS/Atom link on that site and paste it here.
+                    </p>
+                </div>
+            </div>
+            
+            <div class="add-feed__row">
+                <label class="add-feed__label" for="feed-title-input">Title</label>
+                <div class="add-feed__control">
+                    <input id="feed-title-input"
+                           type="text"
+                           ng-model="feedTitle"
+                           ng-change="onTitleChange()"
+                           placeholder="Feed title (auto-filled when loaded)"
+                           class="add-feed__title-input"/>
+                </div>
+            </div>
+            
+            <div class="add-feed__row">
+                <label class="add-feed__label" for="feed-max-entries">Maximum articles to keep</label>
+                <div class="add-feed__control  add-feed__inline">
+                    <select id="feed-max-entries"
+                            class="add-feed__select  add-feed__select--compact"
+                            ng-model="maxEntriesChoice"
+                            ng-options="opt.value as opt.label for opt in maxEntriesOptions">
+                    </select>
+                    <span ng-if="maxEntriesChoice == 'custom'" class="add-feed__custom-wrap">
+                        <input type="number"
+                               min="1"
+                               max="1000"
+                               step="1"
+                               ng-model="customMaxEntries"
+                               ng-blur="normalizeCustomMaxEntries()"
+                               class="add-feed__custom-input"/>
+                        <span class="add-feed__unit">articles (1–1000)</span>
+                    </span>
+                </div>
+            </div>
+            
+            <div class="add-feed__row">
+                <label class="add-feed__label" for="feed-entry-content">Entry content</label>
+                <div class="add-feed__control">
+                    <select id="feed-entry-content"
+                            class="add-feed__select  add-feed__select--wide"
+                            ng-model="entryContentChoice"
+                            ng-options="opt.value as opt.label for opt in entryContentOptions">
+                    </select>
+                </div>
+            </div>
+            
+            <div class="add-feed__row">
+                <label class="add-feed__label" for="feed-update-schedule">Update schedule</label>
+                <div class="add-feed__control  add-feed__inline">
+                    <select id="feed-update-schedule"
+                            class="add-feed__select  add-feed__select--medium"
+                            ng-model="scheduleChoice"
+                            ng-options="opt.value as opt.label for opt in scheduleOptions">
+                    </select>
+                    <span ng-if="scheduleChoice == 'custom'" class="add-feed__custom-wrap">
+                        <input type="number"
+                               min="0"
+                               step="1"
+                               ng-model="customIntervalMinutes"
+                               ng-blur="normalizeCustomInterval()"
+                               class="add-feed__custom-input"/>
+                        <span class="add-feed__unit">minutes (min 5, or 0 for manual)</span>
+                    </span>
+                </div>
+            </div>
+            
+            <div class="add-feed__row">
+                <label class="add-feed__label" for="feed-folder-select">Add to this category</label>
+                <div class="add-feed__control">
+                    <div class="add-feed__inline">
+                        <select id="feed-folder-select"
+                                class="add-feed__select  add-feed__select--medium"
+                                ng-model="chosenCategory"
+                                ng-options="c.name for c in categories">
+                        </select>
+                    </div>
+                    <div ng-show="chosenCategory.value == '#addNewCategory#'" class="add-feed__new-category">
+                        <input type="text"
+                               ng-model="newCategory"
+                               placeholder="New folder name"
+                               class="add-feed__new-category-input"/>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="add-feed__actions">
+                <span class="add-feed__indicators">
+                    <div class="spinner" ng-if="state == 'loadingFeed'"></div>
+                </span>
+                <button type="button"
+                        class="button2  button2--primary  add-feed__save-btn"
+                        ng-click="add()"
+                        ng-disabled="urlValidity != 'yes' || state == 'loadingFeed'">
+                    Save
+                </button>
+            </div>
+            
         </div>
         
     </div>

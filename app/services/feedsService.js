@@ -136,6 +136,36 @@ sputnik.factory('feedsService', function ($rootScope, feedsStorage, opml) {
             set lastChecked(value) {
                 feedsStorage.setFeedValue(feedModel.url, 'lastChecked', value);
             },
+
+            get customTitle() {
+                return Boolean(feedModel.customTitle);
+            },
+            set customTitle(value) {
+                feedsStorage.setFeedValue(feedModel.url, 'customTitle', Boolean(value));
+            },
+
+            get maxEntries() {
+                return typeof feedModel.maxEntries === 'number' ? feedModel.maxEntries : null;
+            },
+            set maxEntries(value) {
+                var num = (typeof value === 'number' && Number.isFinite(value)) ? value : null;
+                feedsStorage.setFeedValue(feedModel.url, 'maxEntries', num);
+            },
+
+            get entryContentMode() {
+                return feedModel.entryContentMode || 'feed';
+            },
+            set entryContentMode(value) {
+                feedsStorage.setFeedValue(feedModel.url, 'entryContentMode', value || 'feed');
+            },
+
+            get updateIntervalMinutes() {
+                return typeof feedModel.updateIntervalMinutes === 'number' ? feedModel.updateIntervalMinutes : 360;
+            },
+            set updateIntervalMinutes(value) {
+                var num = (typeof value === 'number' && Number.isFinite(value)) ? value : 360;
+                feedsStorage.setFeedValue(feedModel.url, 'updateIntervalMinutes', num);
+            },
             
             get healthStatus() {
                 return feedModel.healthStatus || (feedModel.url && feedModel.url.indexOf('sample://') === 0 ? 'offline' : 'unknown');
@@ -295,9 +325,13 @@ sputnik.factory('feedsService', function ($rootScope, feedsStorage, opml) {
     
     function digestFeedMeta(feedUrl, meta) {
         var feed = getFeedByUrl(feedUrl);
-        if (feed) {
-            feed.title = meta.title;
-            feed.siteUrl = meta.link;
+        if (feed && meta) {
+            if ((!feed.customTitle || !feed.title || feed.title === '...') && meta.title) {
+                feed.title = meta.title;
+            }
+            if (meta.link) {
+                feed.siteUrl = meta.link;
+            }
         }
     }
     
@@ -343,6 +377,20 @@ sputnik.factory('feedsService', function ($rootScope, feedsStorage, opml) {
         }));
     }
     
+    function updateFeedUrl(feed, newUrl) {
+        if (!feed || !newUrl) {
+            return false;
+        }
+        if (feed.url === newUrl) {
+            return true;
+        }
+        var ok = feedsStorage.changeFeedUrl(feed.url, newUrl);
+        if (ok) {
+            treeObsolete = true;
+        }
+        return ok;
+    }
+    
     return  {
         isValidOpml: opml.isOpml,
         importOpml: importOpml,
@@ -350,6 +398,7 @@ sputnik.factory('feedsService', function ($rootScope, feedsStorage, opml) {
         
         addFeed: addFeed,
         getFeedByUrl: getFeedByUrl,
+        updateFeedUrl: updateFeedUrl,
         addCategory: addCategory,
         replaceWorkspace: replaceWorkspace,
         exportRaw: exportRaw,

@@ -1,13 +1,18 @@
 'use strict';
 
-function AppCtrl($scope, $location, config, feedsService, articlesService, faviconsService, updateService) {
+function AppCtrl($scope, $location, config, feedsService, articlesService, faviconsService, updateService, downloadService) {
     
     var os = require('os');
     var analytics = require('./helpers/analytics');
     var gui = require('nw.gui');
     var win = gui.Window.get();
     
+    $scope.config = config;
     $scope.allTags = [];
+    
+    $scope.toggleUiDarkMode = function () {
+        config.uiDarkMode = !config.uiDarkMode;
+    };
     
     $scope.lastSignificantEvent = 'appJustStarted';
     
@@ -17,9 +22,10 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
     // Notification bar
     //-----------------------------------------------------
     
-    var notificationInterval;
+    var notificationTimeout;
     $scope.notificationBarVisible = false;
     $scope.notificationMessage = null;
+    $scope.notificationPosition = 'top';
     
     function safeApply() {
         if (!$scope.$$phase && !$scope.$root.$$phase) {
@@ -27,20 +33,28 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
         }
     }
     
-    $scope.$on('showNotification', function (evt, message) {
+    $scope.$on('showNotification', function (evt, message, options) {
+        var pos = (options && options.position === 'bottom') ? 'bottom' : 'top';
+        $scope.notificationPosition = pos;
         $scope.notificationMessage = message;
         $scope.notificationBarVisible = true;
         safeApply();
         
         // calculate position for notification bar
-        var xAxis = $('.column-one').width() + $('.column-two').width() / 2;
-        var notifBar = $('.notification-bar');
-        var left = xAxis - notifBar.width() / 2 - 32;
-        notifBar.css('left', left);
+        setTimeout(function () {
+            var notifBar = $('.notification-bar');
+            if (pos === 'bottom') {
+                notifBar.css('left', '');
+            } else {
+                var xAxis = $('.column-one').width() + $('.column-two').width() / 2;
+                var left = xAxis - (notifBar.outerWidth() || notifBar.width() || 0) / 2 - 32;
+                notifBar.css('left', Math.max(12, left));
+            }
+        }, 0);
         
-        var duration = Math.max(4000, message.length * 120);
-        clearInterval(notificationInterval);
-        notificationInterval = setInterval(function () {
+        var duration = Math.max(4000, String(message || '').length * 120);
+        clearTimeout(notificationTimeout);
+        notificationTimeout = setTimeout(function () {
             $scope.notificationBarVisible = false;
             safeApply();
         }, duration);
@@ -344,6 +358,12 @@ function AppCtrl($scope, $location, config, feedsService, articlesService, favic
     var scheduleInterval = setInterval(walkThroughSchedule, 1800000);
     // first schedule do after 1 minute from startup
     setTimeout(walkThroughSchedule, 30000);
+    // check per-feed update schedules every 60 seconds
+    var feedScheduleInterval = setInterval(function () {
+        if (downloadService && typeof downloadService.downloadDueFeeds === 'function') {
+            downloadService.downloadDueFeeds();
+        }
+    }, 60000);
     // promptly populate missing favicons for live feeds
     setTimeout(function () {
         var missing = feedsService.feeds.filter(function (f) {

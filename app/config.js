@@ -96,6 +96,18 @@ function initSputnikConfig() {
     if (userConf.autoMarkReadOnOpen === undefined) {
         setUserConfProperty('autoMarkReadOnOpen', false);
     }
+    if (userConf.uiDarkMode === undefined) {
+        setUserConfProperty('uiDarkMode', false);
+    }
+    if (userConf.saveArticleOnTag === undefined) {
+        setUserConfProperty('saveArticleOnTag', false);
+    }
+    if (userConf.crtScanlines === undefined) {
+        setUserConfProperty('crtScanlines', false);
+    }
+    if (userConf.glowingTitles === undefined) {
+        setUserConfProperty('glowingTitles', false);
+    }
     if (userConf.readingSurface === 'custom' || userConf.readingSurface === 'blend') {
         setUserConfProperty('readingSurface', 'orange-phosphor');
     }
@@ -229,6 +241,30 @@ function initSputnikConfig() {
         },
         set autoMarkReadOnOpen(value) {
             setUserConfProperty('autoMarkReadOnOpen', Boolean(value));
+        },
+        get uiDarkMode() {
+            return Boolean(userConf.uiDarkMode);
+        },
+        set uiDarkMode(value) {
+            setUserConfProperty('uiDarkMode', Boolean(value));
+        },
+        get saveArticleOnTag() {
+            return Boolean(userConf.saveArticleOnTag);
+        },
+        set saveArticleOnTag(value) {
+            setUserConfProperty('saveArticleOnTag', Boolean(value));
+        },
+        get crtScanlines() {
+            return Boolean(userConf.crtScanlines);
+        },
+        set crtScanlines(value) {
+            setUserConfProperty('crtScanlines', Boolean(value));
+        },
+        get glowingTitles() {
+            return Boolean(userConf.glowingTitles);
+        },
+        set glowingTitles(value) {
+            setUserConfProperty('glowingTitles', Boolean(value));
         }
     };
 }

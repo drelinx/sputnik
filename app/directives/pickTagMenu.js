@@ -31,14 +31,23 @@ sputnik.directive('pickTagMenu', function ($rootScope) {
             };
             
             $scope.addNewTag = function () {
-                if (!$scope.newTagName || $scope.newTagName === '') {
+                var name = String($scope.newTagName || '').trim();
+                if (!name) {
                     return;
                 }
-                article.addNewTag($scope.newTagName)
+                article.addNewTag(name)
                 .then(function () {
                     $scope.newTagName = '';
                     hide();
                 });
+            };
+            
+            $scope.onTagInputKeydown = function (evt) {
+                if (evt && (evt.keyCode === 13 || evt.key === 'Enter')) {
+                    evt.preventDefault();
+                    evt.stopPropagation();
+                    $scope.addNewTag();
+                }
             };
             
             $scope.articleHasTag = function (tag) {
@@ -69,6 +78,10 @@ sputnik.directive('pickTagMenu', function ($rootScope) {
                         top: top + 'px',
                         zIndex: 120
                     });
+                }
+                var inputEl = $element[0] && $element[0].querySelector('.js-pick-tag-input');
+                if (inputEl && inputEl.focus) {
+                    inputEl.focus();
                 }
             }, 1);
             

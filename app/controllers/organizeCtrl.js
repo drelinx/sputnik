@@ -400,6 +400,7 @@ sputnik.directive('organizeFeed', function (articlesService, feedsService) {
             $scope.saveRename = function () {
                 if ($scope.editedTitle && $scope.editedTitle.trim()) {
                     $scope.feed.title = $scope.editedTitle.trim();
+                    $scope.feed.customTitle = true;
                 }
                 $scope.showRename = false;
             };

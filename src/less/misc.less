@@ -32,10 +32,12 @@
     align-items: center;
     gap: 0.65rem;
 }
-.about__logo-mark {
+.about__logo-icon {
     -webkit-flex: 0 0 auto;
     flex: 0 0 auto;
     display: block;
+    border-radius: 0.72rem;
+    box-shadow: 0 2px 8px fade(#000000, 18%);
 }
 .about__logo-text {
     display: -webkit-flex;
@@ -47,24 +49,61 @@
 }
 .about__logo-title {
     margin: 0 !important;
-    font-family: Georgia, Cambria, "Times New Roman", serif;
+    font-family: OpenSans, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     font-weight: 700;
-    font-size: 2.05rem;
-    line-height: 1.02;
+    font-size: 2.35rem;
+    line-height: 1.05;
     letter-spacing: -0.02em;
     color: #19191b;
 }
 .about__tagline {
-    margin-top: 0.18rem;
-    font-size: 0.66rem;
+    margin-top: 0.2rem;
+    font-size: 0.74rem;
     line-height: 1.2;
     color: #777777;
-    letter-spacing: 0.02em;
+    letter-spacing: 0.01em;
 }
 .about__version {
     margin-top: 0.65rem !important;
     color: #555555;
     font-size: 0.85rem;
+}
+.about__changelog {
+    margin: 1rem 0 1.25rem;
+    padding: 0.9rem 1.05rem;
+    background: #f7fafb;
+    border: 1px solid #dce8ea;
+    border-left: 3px solid #1a93a0;
+    border-radius: 0.35rem;
+    font-size: 0.84rem;
+    line-height: 1.5;
+    color: #2b2f33;
+    h2 {
+        margin: 0 0 0.55rem 0;
+        font-size: 1rem;
+        color: #1f1a1d;
+    }
+    code {
+        font-family: Consolas, "Liberation Mono", monospace;
+        font-size: 0.78rem;
+        padding: 0.08rem 0.28rem;
+        border-radius: 0.22rem;
+        background: #eaf1f3;
+        border: 1px solid #d5e2e5;
+    }
+}
+.about__changelog-list {
+    margin: 0;
+    padding-left: 1.15rem;
+    li {
+        margin: 0.32rem 0;
+        &:first-child {
+            margin-top: 0;
+        }
+        &:last-child {
+            margin-bottom: 0;
+        }
+    }
 }
 .about__disclaimer {
     margin: 1rem 0 1.4rem;
@@ -108,16 +147,28 @@
 // CONTROLS SCREEN
 //-------------------------------------
 .controls_table {
+    border-collapse: collapse;
+    td {
+        padding: 0.38rem 0;
+        vertical-align: middle;
+    }
     td img {
         vertical-align: middle;
         margin-right: 0.8rem;
     }
 }
-.controls_key-badge {
-    display: inline-block;
-    min-width: 2.1rem;
-    padding: 0.25rem 0.5rem;
-    margin-right: 0.8rem;
+.controls_key-badge,
+.controls_icon-badge {
+    display: -webkit-inline-flex;
+    display: inline-flex;
+    -webkit-align-items: center;
+    align-items: center;
+    -webkit-justify-content: center;
+    justify-content: center;
+    min-width: 2.3rem;
+    height: 2.05rem;
+    padding: 0 0.48rem;
+    margin-right: 0.85rem;
     text-align: center;
     font-family: Consolas, monospace;
     font-weight: 700;
@@ -126,6 +177,8 @@
     background: #f3f3f3;
     border: 1px solid #cccccc;
     border-radius: 0.35rem;
+    box-sizing: border-box;
+    vertical-align: middle;
 }
 
 // UPDATE SCREEN

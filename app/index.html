@@ -2,8 +2,8 @@
 <html ng-app="sputnik" ng-controller="AppCtrl">
 <head>
     <meta charset="utf-8">
-    <meta name="description" content="Sputnik RSS and Atom News Reader">
-    <title>Sputnik</title>
+    <meta name="description" content="Sputnik Evo — RSS and Atom News Reader">
+    <title>Sputnik Evo</title>
     
     <link href="./visual/css/main.css" rel="stylesheet" type="text/css">
     
@@ -43,6 +43,7 @@
     <ng-view></ng-view>
     
     <div class="notification-bar"
+        ng-class="{'notification-bar--bottom': notificationPosition === 'bottom'}"
         ng-if="notificationBarVisible"
         ng-animate>{{notificationMessage}}</div>
     

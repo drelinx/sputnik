@@ -1,8 +1,9 @@
 'use strict';
 
-function ReadCtrl($scope, $window, feedsService, articlesService, downloadService, config) {
+function ReadCtrl($scope, $window, feedsService, articlesService, downloadService, config, net, feedParser) {
     
     var Q = require('q');
+    var scout = require('./helpers/feedScout');
     
     var pageIndex = 0;
     var articlesPerPage = config.articlesPerPage;
@@ -16,17 +17,25 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
     $scope.timeFilter = 'all'; // 'all' | 'week' | 'month'
     $scope.searchQuery = '';
     $scope.showTypographyMenu = false;
+    $scope.showTimeMenu = false;
+    $scope.showTagMenu = false;
     $scope.selectedArticle = null;
     $scope.detailOpenInListMode = false;
     $scope.showNoteEditor = false;
     $scope.ui = { noteDraft: '' };
     $scope.contextMenu = null;
+    $scope.articleContextMenu = null;
+    $scope.feedProps = null;
     $scope.magazineColumns = [[], [], [], []];
     $scope.refreshProgress = { completed: 0, total: 0, percent: 0 };
     
     var searchDebounceTimer = null;
     var autoMarkReadTimer = null;
+    var propsCheckUrlTimeout = null;
     var lastMagColCount = 0;
+    var enterStartedInField = false;
+    var altEnterHandled = false;
+    var lastMarkAllReadUndo = null;
     
     function clearAutoMarkReadTimer() {
         if (autoMarkReadTimer) {
@@ -147,6 +156,9 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         }
         if ($scope.smartView === 'saved') {
             options.onlySaved = true;
+        }
+        if ($scope.smartView === 'tagged') {
+            options.onlyTagged = true;
         }
         if ($scope.smartView === 'trash') {
             options.onlyDeleted = true;
@@ -275,25 +287,61 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         if ($scope.smartView === 'trash') {
             return;
         }
-        var promises = [];
-        presentedArticles.forEach(function (art) {
-            if (!art.isRead) {
-                promises.push(art.setIsRead(true));
+        var feedUrls = getActiveFeedUrls();
+        if (!feedUrls || feedUrls.length === 0) {
+            return;
+        }
+        articlesService.markAllAsReadInFeeds(feedUrls)
+        .then(function (res) {
+            var markedGuids = (res && Array.isArray(res.markedGuids)) ? res.markedGuids : [];
+            if (markedGuids.length > 0) {
+                lastMarkAllReadUndo = {
+                    guids: markedGuids,
+                    feedUrls: feedUrls.slice()
+                };
             }
-        });
-        Q.all(promises)
-        .then(function () {
-            var feedUrls = getActiveFeedUrls();
-            return articlesService.markAllAsReadInFeeds(feedUrls);
-        })
-        .then(function () {
+            var guidSet = {};
+            markedGuids.forEach(function (g) { guidSet[g] = true; });
+            presentedArticles.forEach(function (art) {
+                if (guidSet[art.guid] || !art.isRead) {
+                    art.isRead = true;
+                }
+            });
             $scope.unreadBeforeThisPage = 0;
             $scope.unreadAfterThisPage = 0;
+            if (markedGuids.length > 0) {
+                $scope.$emit('showNotification', 'Marked ' + markedGuids.length + ' articles as read. Press Alt+Enter to undo.');
+            } else {
+                $scope.$emit('showNotification', 'All articles are already marked as read.');
+            }
             if ($scope.onlyUnreadFilter || $scope.smartView === 'unread') {
                 showArticles();
             } else {
                 safeApply();
             }
+        });
+    }
+    
+    function undoMarkAllAsRead() {
+        if (!lastMarkAllReadUndo || !Array.isArray(lastMarkAllReadUndo.guids) || lastMarkAllReadUndo.guids.length === 0) {
+            $scope.$emit('showNotification', 'Nothing to undo.');
+            safeApply();
+            return;
+        }
+        var undo = lastMarkAllReadUndo;
+        lastMarkAllReadUndo = null;
+        articlesService.restoreUnreadByGuids(undo.guids, undo.feedUrls)
+        .then(function (res) {
+            var restoredCount = (res && typeof res.restoredCount === 'number') ? res.restoredCount : undo.guids.length;
+            var guidSet = {};
+            undo.guids.forEach(function (g) { guidSet[g] = true; });
+            presentedArticles.forEach(function (art) {
+                if (guidSet[art.guid]) {
+                    art.isRead = false;
+                }
+            });
+            $scope.$emit('showNotification', 'Undid mark all as read (' + restoredCount + ' articles restored to unread).');
+            showArticles();
         });
     }
     
@@ -339,6 +387,7 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
             case 'today': return 'Today';
             case 'unread': return 'Unread';
             case 'saved': return 'Saved';
+            case 'tagged': return 'Tagged';
             case 'trash': return 'Recycle Bin';
             case 'all': return 'Everything';
             default: return $scope.selectedCategory ? $scope.selectedCategory.title : 'Everything';
@@ -349,7 +398,7 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         if ($scope.smartView === 'trash') {
             return 0;
         }
-        if ($scope.smartView === 'today' || $scope.smartView === 'unread' || $scope.smartView === 'saved' || $scope.smartView === 'all') {
+        if ($scope.smartView === 'today' || $scope.smartView === 'unread' || $scope.smartView === 'saved' || $scope.smartView === 'tagged' || $scope.smartView === 'all') {
             return $scope.stats.totalUnread || 0;
         }
         return $scope.selectedCategory ? ($scope.selectedCategory.unreadArticlesCount || 0) : 0;
@@ -376,6 +425,54 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         if ($scope.state !== 'noFeeds' && $scope.state !== 'refreshing') {
             showArticles();
         }
+    };
+    
+    $scope.selectTimeFilter = function (range) {
+        $scope.timeFilter = range || 'all';
+        if ($scope.timeFilter !== 'all' && $scope.smartView === 'today') {
+            $scope.smartView = 'all';
+        }
+        $scope.showTimeMenu = false;
+        pageIndex = 0;
+        if ($scope.state !== 'noFeeds' && $scope.state !== 'refreshing') {
+            showArticles();
+        }
+    };
+    
+    $scope.getTimeFilterLabel = function () {
+        switch ($scope.timeFilter) {
+            case 'week': return 'This week';
+            case 'lastWeek': return 'Last week';
+            case 'month': return 'This month';
+            case 'lastMonth': return 'Last month';
+            default: return 'All time';
+        }
+    };
+    
+    $scope.toggleTimeMenu = function (evt) {
+        if (evt) {
+            evt.stopPropagation();
+        }
+        $scope.contextMenu = null;
+        $scope.showTypographyMenu = false;
+        $scope.showTagMenu = false;
+        $scope.showTimeMenu = !$scope.showTimeMenu;
+    };
+    
+    $scope.toggleTagFilterMenu = function (evt) {
+        if (evt) {
+            evt.stopPropagation();
+        }
+        $scope.contextMenu = null;
+        $scope.showTypographyMenu = false;
+        $scope.showTimeMenu = false;
+        $scope.showTagMenu = !$scope.showTagMenu;
+    };
+    
+    $scope.selectTagFilter = function (tag) {
+        $scope.selectedTag = tag || null;
+        $scope.showTagMenu = false;
+        $scope.onTagSelected();
     };
     
     $scope.setViewMode = function (mode) {
@@ -427,11 +524,17 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         }
     };
     
-    function scrollSelectedCardIntoView(art) {
+    function scrollSelectedCardIntoView(art, alignToTop) {
         if (!art) { return; }
         setTimeout(function () {
             var el = document.getElementById('list-' + art.id);
-            if (el && el.scrollIntoView) {
+            if (!el) { return; }
+            var listEl = document.querySelector('.js-list-scroll');
+            if (alignToTop && listEl) {
+                var elRect = el.getBoundingClientRect();
+                var listRect = listEl.getBoundingClientRect();
+                listEl.scrollTop += (elRect.top - listRect.top);
+            } else if (el.scrollIntoView) {
                 el.scrollIntoView({ block: 'nearest' });
             }
         }, 0);
@@ -592,6 +695,37 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         $scope.$emit('showNotification', 'Link copied to clipboard.');
     };
     
+    $scope.openArticleContextMenu = function (art, evt) {
+        if (!art || !evt) { return; }
+        $scope.contextMenu = null;
+        $scope.showTypographyMenu = false;
+        $scope.showTimeMenu = false;
+        $scope.showTagMenu = false;
+        var winW = $window.innerWidth || 1000;
+        var winH = $window.innerHeight || 700;
+        var x = Math.min(evt.clientX, winW - 210);
+        var y = Math.min(evt.clientY, winH - 180);
+        $scope.articleContextMenu = {
+            article: art,
+            x: Math.max(8, x),
+            y: Math.max(8, y)
+        };
+    };
+    
+    $scope.closeArticleContextMenu = function () {
+        $scope.articleContextMenu = null;
+    };
+    
+    $scope.articleMenuCopyLink = function (art) {
+        $scope.articleContextMenu = null;
+        $scope.copyArticleLink(art);
+    };
+    
+    $scope.articleMenuToggleSave = function (art) {
+        $scope.articleContextMenu = null;
+        $scope.toggleSave(art);
+    };
+    
     $scope.onSearchChange = function () {
         if (searchDebounceTimer) {
             clearTimeout(searchDebounceTimer);
@@ -677,16 +811,16 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
             return !f.paused && f.url && f.url.indexOf('sample://') !== 0;
         });
         if (!hasLive) {
-            $scope.$emit('showNotification', 'Updated "' + target.title + '".');
+            $scope.$emit('showNotification', 'Updated "' + target.title + '".', { position: 'bottom' });
             showArticles();
             return;
         }
-        $scope.$emit('showNotification', 'Updating "' + target.title + '"...');
+        $scope.$emit('showNotification', 'Updating "' + target.title + '"...', { position: 'bottom' });
         downloadService.downloadFeedsSubset(urls).then(function () {
-            $scope.$emit('showNotification', 'Updated "' + target.title + '".');
+            $scope.$emit('showNotification', 'Updated "' + target.title + '".', { position: 'bottom' });
             showArticles();
         }, function () {
-            $scope.$emit('showNotification', 'Could not update some feeds in "' + target.title + '".');
+            $scope.$emit('showNotification', 'Could not update some feeds in "' + target.title + '".', { position: 'bottom' });
             showArticles();
         });
     };
@@ -711,6 +845,366 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         });
     };
     
+    //-----------------------------------------------------
+    // Feed Properties Popup (from right-click -> Properties)
+    //-----------------------------------------------------
+    
+    $scope.feedPropsMaxEntriesOptions = [
+        { label: '5', value: '5' },
+        { label: '10', value: '10' },
+        { label: '25', value: '25' },
+        { label: '35', value: '35' },
+        { label: '50', value: '50' },
+        { label: '75', value: '75' },
+        { label: '100', value: '100' },
+        { label: '300', value: '300' },
+        { label: 'custom', value: 'custom' }
+    ];
+    
+    $scope.feedPropsEntryContentOptions = [
+        { label: 'Use content from feed', value: 'feed' },
+        { label: 'Get full article body', value: 'full-body' },
+        { label: 'Get full article body with article main image', value: 'full-body-image' }
+    ];
+    
+    $scope.feedPropsScheduleOptions = [
+        { label: '60 min', value: '60' },
+        { label: '180 min', value: '180' },
+        { label: '360 min (default)', value: '360' },
+        { label: '24 hours', value: '1440' },
+        { label: '72 hours', value: '4320' },
+        { label: '1 week', value: '10080' },
+        { label: '1 month', value: '43200' },
+        { label: 'manual refresh', value: '0' },
+        { label: 'custom', value: 'custom' }
+    ];
+    
+    function buildFeedPropsCategories() {
+        var cats = [
+            { name: '(none)', value: '' },
+            { name: '(new folder)', value: '#addNewCategory#' }
+        ];
+        feedsService.categoriesNames.forEach(function (category) {
+            cats.push({ name: category, value: category });
+        });
+        return cats;
+    }
+    
+    function clearPropsUrlTimeout() {
+        if (propsCheckUrlTimeout) {
+            clearTimeout(propsCheckUrlTimeout);
+            propsCheckUrlTimeout = null;
+        }
+    }
+    
+    function runPropsScout(urlAtStart) {
+        var props = $scope.feedProps;
+        if (!props) { return; }
+        var trimmed = (urlAtStart || '').trim();
+        if (!trimmed) {
+            props.urlValidity = 'idle';
+            props.determinedFeedUrl = undefined;
+            props.duplicateUrl = false;
+            safeApply();
+            return;
+        }
+        if (trimmed === props.originalUrl && trimmed.indexOf('sample://') === 0) {
+            props.urlValidity = 'yes';
+            props.determinedFeedUrl = props.originalUrl;
+            props.duplicateUrl = false;
+            safeApply();
+            return;
+        }
+        
+        props.urlValidity = 'checking';
+        props.duplicateUrl = false;
+        safeApply();
+        
+        var scoutPromise = (typeof scout.scoutDetails === 'function')
+            ? scout.scoutDetails(trimmed)
+            : scout.scout(trimmed, net, feedParser).then(function (feedUrl) {
+                return { feedUrl: feedUrl, title: '', siteUrl: '' };
+            });
+        
+        scoutPromise.then(function (res) {
+            if (!$scope.feedProps || urlAtStart !== $scope.feedProps.url) {
+                return;
+            }
+            var cur = $scope.feedProps;
+            var feedUrl = (typeof res === 'string') ? res : (res && res.feedUrl);
+            var feedTitle = (res && res.title) ? String(res.title).trim() : '';
+            var siteUrl = (res && res.siteUrl) ? String(res.siteUrl).trim() : '';
+            var existingOther = feedUrl ? feedsService.getFeedByUrl(feedUrl) : null;
+            
+            if (existingOther && existingOther !== cur.feed) {
+                cur.duplicateUrl = true;
+                cur.urlValidity = 'duplicate';
+                cur.determinedFeedUrl = undefined;
+            } else {
+                cur.duplicateUrl = false;
+                cur.urlValidity = 'yes';
+                cur.determinedFeedUrl = feedUrl;
+                cur.determinedSiteUrl = siteUrl;
+                cur.discoveredTitle = feedTitle;
+                if (!cur.titleEditedByUser || !cur.feedTitle) {
+                    cur.feedTitle = feedTitle;
+                }
+            }
+            safeApply();
+        }, function (err) {
+            if (!$scope.feedProps || urlAtStart !== $scope.feedProps.url) {
+                return;
+            }
+            var cur = $scope.feedProps;
+            var code = err && err.code;
+            switch (code) {
+                case '404':
+                    cur.urlValidity = '404';
+                    break;
+                case 'ETIMEDOUT':
+                case 'ECONNREFUSED':
+                case 'ENOTFOUND':
+                    cur.urlValidity = 'connectionProblem';
+                    break;
+                default:
+                    cur.urlValidity = 'no';
+            }
+            cur.determinedFeedUrl = undefined;
+            safeApply();
+        });
+    }
+    
+    $scope.openFeedProperties = function (target) {
+        $scope.contextMenu = null;
+        $scope.showTypographyMenu = false;
+        $scope.showTimeMenu = false;
+        $scope.showTagMenu = false;
+        if (!target || target.type !== 'feed') {
+            return;
+        }
+        clearPropsUrlTimeout();
+        
+        var currentMax = (typeof target.maxEntries === 'number' && target.maxEntries >= 1) ? target.maxEntries : 50;
+        var presetMaxValues = ['5', '10', '25', '35', '50', '75', '100', '300'];
+        var isPresetMax = presetMaxValues.indexOf(String(currentMax)) !== -1;
+        
+        var currentInterval = (typeof target.updateIntervalMinutes === 'number') ? target.updateIntervalMinutes : 360;
+        var presetScheduleValues = ['60', '180', '360', '1440', '4320', '10080', '43200', '0'];
+        var isPresetInterval = presetScheduleValues.indexOf(String(currentInterval)) !== -1;
+        
+        var cats = buildFeedPropsCategories();
+        var catVal = target.category || '';
+        var matchedCat = cats[0];
+        for (var i = 0; i < cats.length; i += 1) {
+            if (cats[i].value === catVal) {
+                matchedCat = cats[i];
+                break;
+            }
+        }
+        
+        $scope.feedProps = {
+            feed: target,
+            originalUrl: target.url,
+            url: target.url,
+            urlValidity: 'yes',
+            determinedFeedUrl: target.url,
+            determinedSiteUrl: target.siteUrl || '',
+            discoveredTitle: (target.title && target.title !== '...') ? target.title : '',
+            titleEditedByUser: Boolean(target.customTitle),
+            feedTitle: (target.title && target.title !== '...') ? target.title : '',
+            maxEntriesChoice: isPresetMax ? String(currentMax) : 'custom',
+            customMaxEntries: currentMax,
+            entryContentChoice: target.entryContentMode || 'feed',
+            scheduleChoice: isPresetInterval ? String(currentInterval) : 'custom',
+            customIntervalMinutes: currentInterval,
+            categories: cats,
+            chosenCategory: matchedCat,
+            newCategory: '',
+            duplicateUrl: false,
+            saving: false
+        };
+    };
+    
+    $scope.closeFeedProperties = function () {
+        clearPropsUrlTimeout();
+        $scope.feedProps = null;
+    };
+    
+    $scope.onPropsUrlChange = function () {
+        var props = $scope.feedProps;
+        if (!props) { return; }
+        clearPropsUrlTimeout();
+        var url = props.url;
+        var trimmed = (url || '').trim();
+        if (!trimmed) {
+            props.urlValidity = 'idle';
+            props.determinedFeedUrl = undefined;
+            props.duplicateUrl = false;
+            return;
+        }
+        if (trimmed === props.originalUrl) {
+            props.urlValidity = 'yes';
+            props.determinedFeedUrl = props.originalUrl;
+            props.duplicateUrl = false;
+            return;
+        }
+        var existingOther = feedsService.getFeedByUrl(trimmed);
+        if (existingOther && existingOther !== props.feed) {
+            props.duplicateUrl = true;
+            props.urlValidity = 'duplicate';
+            props.determinedFeedUrl = undefined;
+            return;
+        }
+        props.duplicateUrl = false;
+        propsCheckUrlTimeout = setTimeout(function () {
+            propsCheckUrlTimeout = null;
+            runPropsScout(url);
+        }, 500);
+    };
+    
+    $scope.loadPropsFeed = function () {
+        if (!$scope.feedProps) { return; }
+        clearPropsUrlTimeout();
+        $scope.feedProps.titleEditedByUser = false;
+        runPropsScout($scope.feedProps.url);
+    };
+    
+    $scope.onPropsUrlKeyDown = function (evt) {
+        if (evt && evt.keyCode === 13) {
+            evt.preventDefault();
+            $scope.loadPropsFeed();
+        }
+    };
+    
+    $scope.onPropsTitleChange = function () {
+        if ($scope.feedProps) {
+            $scope.feedProps.titleEditedByUser = true;
+        }
+    };
+    
+    $scope.normalizePropsCustomMaxEntries = function () {
+        if (!$scope.feedProps) { return 50; }
+        var val = parseInt($scope.feedProps.customMaxEntries, 10);
+        if (isNaN(val) || val < 1) {
+            val = 1;
+        } else if (val > 1000) {
+            val = 1000;
+        }
+        $scope.feedProps.customMaxEntries = val;
+        return val;
+    };
+    
+    $scope.normalizePropsCustomInterval = function () {
+        if (!$scope.feedProps) { return 360; }
+        var val = parseInt($scope.feedProps.customIntervalMinutes, 10);
+        if (isNaN(val)) {
+            val = 360;
+        } else if (val <= 0) {
+            val = 0;
+        } else if (val < 5) {
+            val = 5;
+        }
+        $scope.feedProps.customIntervalMinutes = val;
+        return val;
+    };
+    
+    function getResolvedPropsMaxEntries(props) {
+        if (props.maxEntriesChoice === 'custom') {
+            return $scope.normalizePropsCustomMaxEntries();
+        }
+        return parseInt(props.maxEntriesChoice, 10) || 50;
+    }
+    
+    function getResolvedPropsIntervalMinutes(props) {
+        if (props.scheduleChoice === 'custom') {
+            return $scope.normalizePropsCustomInterval();
+        }
+        var parsed = parseInt(props.scheduleChoice, 10);
+        return isNaN(parsed) ? 360 : parsed;
+    }
+    
+    $scope.saveFeedProperties = function () {
+        var props = $scope.feedProps;
+        if (!props || props.saving || props.urlValidity !== 'yes' || props.duplicateUrl) {
+            return;
+        }
+        var feed = props.feed;
+        if (!feed) { return; }
+        
+        var targetUrl = (props.determinedFeedUrl || props.originalUrl || '').trim();
+        if (!targetUrl) { return; }
+        
+        if (targetUrl !== props.originalUrl) {
+            var updated = feedsService.updateFeedUrl(feed, targetUrl);
+            if (!updated) {
+                props.duplicateUrl = true;
+                props.urlValidity = 'duplicate';
+                return;
+            }
+        }
+        
+        var cleanTitle = (props.feedTitle || '').trim();
+        if (cleanTitle) {
+            feed.title = cleanTitle;
+            if (props.titleEditedByUser || cleanTitle !== props.discoveredTitle) {
+                feed.customTitle = true;
+            } else {
+                feed.customTitle = false;
+            }
+        }
+        if (props.determinedSiteUrl && props.determinedSiteUrl !== feed.siteUrl) {
+            feed.siteUrl = props.determinedSiteUrl;
+        }
+        
+        var resolvedMax = getResolvedPropsMaxEntries(props);
+        var resolvedInterval = getResolvedPropsIntervalMinutes(props);
+        feed.maxEntries = resolvedMax;
+        feed.entryContentMode = props.entryContentChoice || 'feed';
+        feed.updateIntervalMinutes = resolvedInterval;
+        
+        var nextCategory;
+        if (props.chosenCategory && props.chosenCategory.value === '#addNewCategory#') {
+            var newFolder = (props.newCategory || '').trim();
+            nextCategory = newFolder || undefined;
+        } else if (props.chosenCategory && props.chosenCategory.value !== '') {
+            nextCategory = props.chosenCategory.value;
+        } else {
+            nextCategory = undefined;
+        }
+        if ((feed.category || undefined) !== nextCategory) {
+            feed.category = nextCategory;
+        }
+        
+        $scope.feedsTree = feedsService.tree;
+        props.saving = true;
+        
+        var postSavePromise;
+        if (targetUrl !== props.originalUrl) {
+            postSavePromise = articlesService.updateFeedUrl(props.originalUrl, targetUrl).then(function () {
+                return articlesService.pruneFeed(targetUrl, resolvedMax);
+            });
+        } else {
+            postSavePromise = articlesService.pruneFeed(targetUrl, resolvedMax);
+        }
+        
+        postSavePromise.then(function () {
+            $scope.feedProps = null;
+            $scope.$emit('showNotification', 'Updated properties for "' + feed.title + '".');
+            if ($scope.state !== 'noFeeds' && $scope.state !== 'refreshing') {
+                showArticles();
+            } else {
+                safeApply();
+            }
+        }, function () {
+            if ($scope.feedProps) {
+                $scope.feedProps.saving = false;
+            }
+            $scope.feedProps = null;
+            $scope.$emit('showNotification', 'Updated properties for "' + feed.title + '".');
+            safeApply();
+        });
+    };
+    
     if (config.readingSurface === 'custom' || config.readingSurface === 'blend') {
         config.readingSurface = 'orange-phosphor';
     }
@@ -720,6 +1214,8 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
             evt.stopPropagation();
         }
         $scope.contextMenu = null;
+        $scope.showTimeMenu = false;
+        $scope.showTagMenu = false;
         $scope.showTypographyMenu = !$scope.showTypographyMenu;
     };
     
@@ -772,7 +1268,10 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         safeApply();
     });
     
-    $scope.$on('articleTagsChanged', function () {
+    $scope.$on('articleTagsChanged', function (evt, art) {
+        if ($scope.smartView === 'tagged' && art && (!art.tags || art.tags.length === 0)) {
+            removeArticleFromList(art);
+        }
         safeApply();
     });
     
@@ -789,13 +1288,24 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         var target = evt.target;
         var insideTypography = false;
         var insideFolderMenu = false;
+        var insideArticleMenu = false;
+        var insideTimeMenu = false;
+        var insideTagMenu = false;
         while (target) {
             if (target.classList) {
                 if (target.classList.contains('reading-prefs-popover') || target.classList.contains('js-typography-btn')) {
                     insideTypography = true;
                 }
-                if (target.classList.contains('folder-context-menu')) {
+                if (target.classList.contains('article-context-menu')) {
+                    insideArticleMenu = true;
+                } else if (target.classList.contains('folder-context-menu')) {
                     insideFolderMenu = true;
+                }
+                if (target.classList.contains('js-time-menu-wrap')) {
+                    insideTimeMenu = true;
+                }
+                if (target.classList.contains('js-tag-menu-wrap')) {
+                    insideTagMenu = true;
                 }
             }
             target = target.parentElement;
@@ -804,8 +1314,20 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
             $scope.showTypographyMenu = false;
             changed = true;
         }
+        if ($scope.showTimeMenu && !insideTimeMenu) {
+            $scope.showTimeMenu = false;
+            changed = true;
+        }
+        if ($scope.showTagMenu && !insideTagMenu) {
+            $scope.showTagMenu = false;
+            changed = true;
+        }
         if ($scope.contextMenu && !insideFolderMenu) {
             $scope.contextMenu = null;
+            changed = true;
+        }
+        if ($scope.articleContextMenu && !insideArticleMenu) {
+            $scope.articleContextMenu = null;
             changed = true;
         }
         if (changed) {
@@ -867,39 +1389,86 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         }
     }
     
-    function markCurrentAsReadAndAdvance() {
-        var art = $scope.selectedArticle;
-        if (!art || $scope.smartView === 'trash') {
-            return;
+    function findFirstVisibleArticle() {
+        if (!presentedArticles || presentedArticles.length === 0) {
+            return null;
         }
-        art.setIsRead(true).then(function () {
-            var idx = presentedArticles.indexOf(art);
-            var nextUnread = null;
-            for (var i = idx + 1; i < presentedArticles.length; i += 1) {
-                if (!presentedArticles[i].isRead) {
-                    nextUnread = presentedArticles[i];
-                    break;
-                }
-            }
-            if (!nextUnread) {
-                for (var j = 0; j < idx; j += 1) {
-                    if (!presentedArticles[j].isRead) {
-                        nextUnread = presentedArticles[j];
-                        break;
+        if (config.streamViewMode !== 'split' && $scope.detailOpenInListMode && $scope.selectedArticle) {
+            return $scope.selectedArticle;
+        }
+        var listEl = document.querySelector('.js-list-scroll');
+        if (listEl) {
+            var listRect = listEl.getBoundingClientRect();
+            var bestArt = null;
+            var bestTop = Infinity;
+            for (var i = 0; i < presentedArticles.length; i += 1) {
+                var candidate = presentedArticles[i];
+                var el = document.getElementById('list-' + candidate.id);
+                if (!el) { continue; }
+                var rect = el.getBoundingClientRect();
+                if (rect.bottom > listRect.top + 8 && rect.top < listRect.bottom - 8) {
+                    if (rect.top < bestTop) {
+                        bestTop = rect.top;
+                        bestArt = candidate;
                     }
                 }
             }
+            if (bestArt) {
+                return bestArt;
+            }
+        }
+        return $scope.selectedArticle || presentedArticles[0];
+    }
+    
+    function markFirstVisibleAsReadAndAdvance() {
+        var art = findFirstVisibleArticle();
+        if (!art || $scope.smartView === 'trash') {
+            return;
+        }
+        var idx = presentedArticles.indexOf(art);
+        var nextUnread = null;
+        for (var i = idx + 1; i < presentedArticles.length; i += 1) {
+            if (!presentedArticles[i].isRead) {
+                nextUnread = presentedArticles[i];
+                break;
+            }
+        }
+        if (!nextUnread) {
+            for (var j = 0; j < idx; j += 1) {
+                if (!presentedArticles[j].isRead) {
+                    nextUnread = presentedArticles[j];
+                    break;
+                }
+            }
+        }
+        var finishAdvance = function () {
             if ($scope.onlyUnreadFilter || $scope.smartView === 'unread') {
                 removeArticleFromList(art);
             } else if (nextUnread) {
-                $scope.selectArticle(nextUnread, $scope.detailOpenInListMode);
-                scrollSelectedCardIntoView(nextUnread);
+                var openDetail = (config.streamViewMode !== 'split' && $scope.detailOpenInListMode);
+                $scope.selectArticle(nextUnread, openDetail);
+                scrollSelectedCardIntoView(nextUnread, true);
             }
             safeApply();
-        });
+        };
+        if (!art.isRead) {
+            art.setIsRead(true).then(finishAdvance);
+        } else {
+            finishAdvance();
+        }
     }
     
     function keyDownBindings(event) {
+        if ($scope.feedProps) {
+            if (event.keyCode === 27) { // Esc closes Properties modal
+                $scope.closeFeedProperties();
+                safeApply();
+            }
+            return;
+        }
+        if (event.keyCode === 13 && isTypingInField()) {
+            enterStartedInField = true;
+        }
         if (event.keyCode === 191 && !isTypingInField()) { // '/'
             event.preventDefault();
             var searchEl = document.querySelector('.js-search-input');
@@ -909,9 +1478,12 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
         if (event.keyCode === 27) { // Esc
             if (isTypingInField() && document.activeElement.classList.contains('js-search-input')) {
                 document.activeElement.blur();
-            } else if ($scope.contextMenu || $scope.showTypographyMenu || $scope.detailOpenInListMode) {
+            } else if ($scope.contextMenu || $scope.articleContextMenu || $scope.showTypographyMenu || $scope.showTimeMenu || $scope.showTagMenu || $scope.detailOpenInListMode) {
                 $scope.contextMenu = null;
+                $scope.articleContextMenu = null;
                 $scope.showTypographyMenu = false;
+                $scope.showTimeMenu = false;
+                $scope.showTagMenu = false;
                 if ($scope.detailOpenInListMode && config.streamViewMode !== 'split') {
                     $scope.detailOpenInListMode = false;
                     clearAutoMarkReadTimer();
@@ -921,6 +1493,12 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
             return;
         }
         if ($scope.state !== 'articles' || isTypingInField()) {
+            return;
+        }
+        if (event.keyCode === 13 && event.altKey) {
+            altEnterHandled = true;
+            event.preventDefault();
+            undoMarkAllAsRead();
             return;
         }
         switch (event.keyCode) {
@@ -939,7 +1517,14 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
     }
     
     function keyUpBindings(event) {
+        if ($scope.feedProps) {
+            return;
+        }
         if ($scope.state !== 'articles' || isTypingInField()) {
+            if (event.keyCode === 13) {
+                enterStartedInField = false;
+                altEnterHandled = false;
+            }
             return;
         }
         switch (event.keyCode) {
@@ -962,15 +1547,25 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
                 event.preventDefault();
                 break;
             case 32: // space
-                markCurrentAsReadAndAdvance();
+                markFirstVisibleAsReadAndAdvance();
                 event.preventDefault();
                 break;
             case 13: // enter
+                if (altEnterHandled || event.altKey) {
+                    altEnterHandled = false;
+                    event.preventDefault();
+                    return;
+                }
+                if (enterStartedInField) {
+                    enterStartedInField = false;
+                    return;
+                }
                 markAllAsRead();
                 event.preventDefault();
                 break;
             case 83: // 's'
-                if ($scope.selectedArticle) {
+                if ($scope.smartView !== 'trash' && $scope.selectedArticle &&
+                    (config.streamViewMode === 'split' || $scope.detailOpenInListMode)) {
                     $scope.toggleSave($scope.selectedArticle);
                 }
                 break;
@@ -997,6 +1592,7 @@ function ReadCtrl($scope, $window, feedsService, articlesService, downloadServic
     
     $scope.$on('$destroy', function () {
         clearAutoMarkReadTimer();
+        clearPropsUrlTimeout();
         document.removeEventListener('keydown', keyDownBindings, false);
         document.removeEventListener('keyup', keyUpBindings, false);
         document.removeEventListener('click', closePopoversOnOutsideClick, false);

@@ -308,6 +308,7 @@ app.get('/bower_components/q/q.js', (req, res) => {
 });
 
 app.use('/favicons', express.static(faviconsDir));
+app.use('/assets', express.static(path.join(__dirname, 'public', 'assets')));
 app.use(express.static(path.join(__dirname, 'app')));
 
 //---------------------------------------------------------
@@ -353,8 +354,12 @@ app.post('/api/feed/scout', async (req, res) => {
     try {
         const buf = await fetchUrlBuffer(targetUrl, 15000);
         try {
-            await parseFeedBuffer(buf);
-            return res.json({ feedUrl: targetUrl });
+            const parsed = await parseFeedBuffer(buf);
+            return res.json({
+                feedUrl: targetUrl,
+                title: (parsed && parsed.meta && parsed.meta.title) ? String(parsed.meta.title).trim() : '',
+                siteUrl: (parsed && parsed.meta && parsed.meta.link) ? String(parsed.meta.link).trim() : ''
+            });
         } catch (parseErr) {
             const foundUrl = findFeedUrlInHtml(buf.toString('utf8'), targetUrl);
             if (!foundUrl) {
@@ -362,8 +367,12 @@ app.post('/api/feed/scout', async (req, res) => {
             }
             const feedBuf = await fetchUrlBuffer(foundUrl, 15000);
             try {
-                await parseFeedBuffer(feedBuf);
-                return res.json({ feedUrl: foundUrl });
+                const parsed = await parseFeedBuffer(feedBuf);
+                return res.json({
+                    feedUrl: foundUrl,
+                    title: (parsed && parsed.meta && parsed.meta.title) ? String(parsed.meta.title).trim() : '',
+                    siteUrl: (parsed && parsed.meta && parsed.meta.link) ? String(parsed.meta.link).trim() : ''
+                });
             } catch (e2) {
                 return res.status(400).json({ code: 'noFeed' });
             }
@@ -557,11 +566,161 @@ app.get('/api/check-updates', (req, res) => {
 // API Routes: Articles & Tags Storage
 //---------------------------------------------------------
 
-app.post('/api/articles/digest', (req, res) => {
-    const { feedUrl, articles } = req.body || {};
+function resolveAbsoluteHttpUrl(rawUrl, baseUrl) {
+    if (!rawUrl) {
+        return null;
+    }
+    const trimmed = String(rawUrl).trim();
+    if (!trimmed || /^javascript:/i.test(trimmed) || /^data:/i.test(trimmed)) {
+        return null;
+    }
+    try {
+        const resolved = new URL(trimmed, baseUrl);
+        if (resolved.protocol === 'http:' || resolved.protocol === 'https:') {
+            return resolved.href;
+        }
+    } catch (e) {
+        return null;
+    }
+    return null;
+}
+
+function escapeHtmlAttr(val) {
+    return String(val || '')
+        .replace(/&/g, '&amp;')
+        .replace(/"/g, '&quot;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+}
+
+function extractFullArticleHtml(htmlStr, pageUrl, includeMainImage) {
+    const $ = cheerio.load(htmlStr);
+
+    let mainImageUrl = resolveAbsoluteHttpUrl(
+        $('meta[property="og:image"]').attr('content') ||
+        $('meta[name="twitter:image"]').attr('content') ||
+        $('meta[property="twitter:image"]').attr('content') ||
+        $('link[rel="image_src"]').attr('href'),
+        pageUrl
+    );
+
+    $('script, style, noscript, iframe, svg, form, button, input, select, textarea, nav, footer, aside, [role="navigation"], [role="banner"], [role="contentinfo"], .comments, #comments, .sidebar, .related, .share, .social-share, .newsletter, .advertisement').remove();
+
+    const candidates = [
+        'article',
+        '[itemprop="articleBody"]',
+        'main',
+        '[role="main"]',
+        '.post-content',
+        '.entry-content',
+        '.article-content',
+        '.article-body',
+        '.story-body',
+        '#article-body',
+        '#content'
+    ];
+
+    let $root = null;
+    for (const sel of candidates) {
+        const el = $(sel).first();
+        if (el.length && el.text().replace(/\s+/g, ' ').trim().length >= 120) {
+            $root = el;
+            break;
+        }
+    }
+    if (!$root || !$root.length) {
+        $root = $('body').first();
+    }
+    if (!$root || !$root.length) {
+        return null;
+    }
+
+    $root.find('*').each((_, elem) => {
+        const $el = $(elem);
+        const attribs = elem.attribs || {};
+        for (const attrName of Object.keys(attribs)) {
+            if (/^on/i.test(attrName)) {
+                $el.removeAttr(attrName);
+            }
+        }
+        if (elem.tagName === 'a') {
+            const absHref = resolveAbsoluteHttpUrl($el.attr('href'), pageUrl);
+            if (absHref) {
+                $el.attr('href', absHref);
+            } else {
+                $el.removeAttr('href');
+            }
+        }
+        if (elem.tagName === 'img') {
+            const rawSrc = $el.attr('src') || $el.attr('data-src') || $el.attr('data-original');
+            const absSrc = resolveAbsoluteHttpUrl(rawSrc, pageUrl);
+            if (absSrc) {
+                $el.attr('src', absSrc);
+                if (!mainImageUrl) {
+                    mainImageUrl = absSrc;
+                }
+            } else {
+                $el.remove();
+            }
+        }
+    });
+
+    const plainText = $root.text().replace(/\s+/g, ' ').trim();
+    if (plainText.length < 80) {
+        return {
+            html: null,
+            mainImageUrl
+        };
+    }
+
+    let bodyHtml = ($root.html() || '').trim();
+    if (includeMainImage && mainImageUrl && !bodyHtml.includes(mainImageUrl)) {
+        bodyHtml = '<p><img src="' + escapeHtmlAttr(mainImageUrl) + '" alt="" /></p>' + bodyHtml;
+    }
+
+    return {
+        html: bodyHtml,
+        mainImageUrl
+    };
+}
+
+async function resolveArticleContentForEntry(incoming, entryContentMode) {
+    const baseHtml = incoming.description || '';
+    if (entryContentMode !== 'full-body' && entryContentMode !== 'full-body-image') {
+        return baseHtml;
+    }
+    const includeMainImage = entryContentMode === 'full-body-image';
+    const link = incoming.link ? resolveAbsoluteHttpUrl(incoming.link, incoming.link) : null;
+    if (!link) {
+        return baseHtml;
+    }
+    try {
+        const buf = await fetchUrlBuffer(link, 8000);
+        const extracted = extractFullArticleHtml(buf.toString('utf8'), link, includeMainImage);
+        if (extracted && extracted.html) {
+            return extracted.html;
+        }
+        if (includeMainImage && extracted && extracted.mainImageUrl && !/<img\b/i.test(baseHtml)) {
+            return '<p><img src="' + escapeHtmlAttr(extracted.mainImageUrl) + '" alt="" /></p>' + baseHtml;
+        }
+    } catch (e) {
+        // Fallback silently to feed description if target site blocks or times out
+    }
+    return baseHtml;
+}
+
+app.post('/api/articles/digest', async (req, res) => {
+    const { feedUrl, articles, maxEntries, entryContentMode } = req.body || {};
     if (!feedUrl || !Array.isArray(articles) || articles.length === 0) {
         return res.status(400).json({ error: 'No articles to digest' });
     }
+
+    const cap = (typeof maxEntries === 'number' && Number.isFinite(maxEntries) && maxEntries >= 1)
+        ? Math.min(1000, Math.floor(maxEntries))
+        : null;
+    const contentMode = (entryContentMode === 'full-body' || entryContentMode === 'full-body-image')
+        ? entryContentMode
+        : 'feed';
 
     const getGuid = (art) => art.guid || art.link;
     const newGuids = new Set(articles.map(getGuid));
@@ -576,25 +735,59 @@ app.post('/api/articles/digest', (req, res) => {
 
     const handledGuids = new Set();
 
-    for (const incoming of articles) {
+    // If capped, prioritize newest articles for full-body fetching
+    let incomingList = articles.slice();
+    if (cap !== null && incomingList.length > cap) {
+        incomingList.sort((a, b) => {
+            const ta = a.pubDate ? new Date(a.pubDate).getTime() : 0;
+            const tb = b.pubDate ? new Date(b.pubDate).getTime() : 0;
+            return tb - ta;
+        });
+        incomingList = incomingList.slice(0, cap);
+    }
+
+    const newIncoming = incomingList.filter((inc) => !existingActiveByGuid.has(getGuid(inc)));
+    const resolvedContentByGuid = new Map();
+
+    if (contentMode !== 'feed' && newIncoming.length > 0) {
+        const concurrency = 4;
+        let cursor = 0;
+        const workers = Array.from({ length: Math.min(concurrency, newIncoming.length) }, async () => {
+            while (cursor < newIncoming.length) {
+                const item = newIncoming[cursor];
+                cursor += 1;
+                const guid = getGuid(item);
+                const html = await resolveArticleContentForEntry(item, contentMode);
+                resolvedContentByGuid.set(guid, html);
+            }
+        });
+        await Promise.all(workers);
+    }
+
+    for (const incoming of incomingList) {
         const guid = getGuid(incoming);
         const existing = existingActiveByGuid.get(guid);
 
         if (existing) {
             handledGuids.add(guid);
-            if (existing.title !== incoming.title || existing.content !== incoming.description) {
+            if (contentMode === 'feed' && (existing.title !== incoming.title || existing.content !== incoming.description)) {
                 existing.title = incoming.title;
                 existing.content = incoming.description || '';
+            } else if (existing.title !== incoming.title) {
+                existing.title = incoming.title;
             }
         } else {
             const pubTime = incoming.pubDate ? new Date(incoming.pubDate).getTime() : Date.now();
+            const contentHtml = resolvedContentByGuid.has(guid)
+                ? resolvedContentByGuid.get(guid)
+                : (incoming.description || '');
             const art = {
                 _id: generateId(),
                 feedUrl: feedUrl,
                 link: incoming.link,
                 guid: guid,
                 title: incoming.title,
-                content: incoming.description || '',
+                content: contentHtml,
                 pubTime: Number.isFinite(pubTime) ? pubTime : Date.now(),
                 isRead: false,
                 isAbandoned: false
@@ -622,9 +815,41 @@ app.post('/api/articles/digest', (req, res) => {
         }
     }
 
+    if (cap !== null) {
+        pruneArticlesForFeed(feedUrl, cap);
+    }
+
     scheduleSave();
     res.json({ ok: true });
 });
+
+function pruneArticlesForFeed(feedUrl, cap) {
+    if (!feedUrl || typeof cap !== 'number' || !Number.isFinite(cap) || cap < 1) {
+        return 0;
+    }
+    const clampedCap = Math.min(1000, Math.floor(cap));
+    const activeFeedDocs = store.articles
+        .filter((doc) => doc.feedUrl === feedUrl && !doc.isDeleted)
+        .sort((a, b) => (b.pubTime || 0) - (a.pubTime || 0));
+
+    if (activeFeedDocs.length <= clampedCap) {
+        return 0;
+    }
+    let remaining = activeFeedDocs.length;
+    const dropIds = new Set();
+    for (let i = activeFeedDocs.length - 1; i >= 0 && remaining > clampedCap; i -= 1) {
+        const doc = activeFeedDocs[i];
+        const isPinned = Boolean(doc.isSaved) || (Array.isArray(doc.tags) && doc.tags.length > 0);
+        if (!isPinned) {
+            dropIds.add(doc._id);
+            remaining -= 1;
+        }
+    }
+    if (dropIds.size > 0) {
+        store.articles = store.articles.filter((doc) => !dropIds.has(doc._id));
+    }
+    return dropIds.size;
+}
 
 app.post('/api/articles/query', (req, res) => {
     purgeExpiredTrash();
@@ -637,6 +862,7 @@ app.post('/api/articles/query', (req, res) => {
     const tagId = opts.tagId;
     const onlyUnread = Boolean(opts.onlyUnread);
     const onlySaved = Boolean(opts.onlySaved);
+    const onlyTagged = Boolean(opts.onlyTagged);
     const onlyDeleted = Boolean(opts.onlyDeleted);
     const sinceTime = typeof opts.sinceTime === 'number' ? opts.sinceTime : null;
     const untilTime = typeof opts.untilTime === 'number' ? opts.untilTime : null;
@@ -665,6 +891,9 @@ app.post('/api/articles/query', (req, res) => {
             return false;
         }
         if (onlySaved && !doc.isSaved) {
+            return false;
+        }
+        if (onlyTagged && (!Array.isArray(doc.tags) || doc.tags.length === 0)) {
             return false;
         }
         if (sinceTime !== null && doc.pubTime < sinceTime) {
@@ -767,6 +996,7 @@ app.get('/api/articles/stats', (req, res) => {
     let totalArticles = 0;
     let totalUnread = 0;
     let totalSaved = 0;
+    let totalTagged = 0;
     let totalDeleted = 0;
     let todayCount = 0;
 
@@ -787,6 +1017,9 @@ app.get('/api/articles/stats', (req, res) => {
         if (doc.isSaved) {
             totalSaved += 1;
         }
+        if (Array.isArray(doc.tags) && doc.tags.length > 0) {
+            totalTagged += 1;
+        }
         if (doc.pubTime >= sinceTime) {
             todayCount += 1;
         }
@@ -797,6 +1030,7 @@ app.get('/api/articles/stats', (req, res) => {
         totalArticles,
         totalUnread,
         totalSaved,
+        totalTagged,
         totalDeleted,
         todayCount
     });
@@ -1015,19 +1249,41 @@ app.post('/api/articles/mark-all-read', (req, res) => {
     const feedUrls = Array.isArray(req.body && req.body.feedUrls) ? req.body.feedUrls : [];
     const olderThanTime = (req.body && typeof req.body.olderThanTime === 'number') ? req.body.olderThanTime : null;
     const urlSet = new Set(feedUrls);
-    let updatedCount = 0;
+    const markedGuids = [];
     for (const doc of store.articles) {
         if (!doc.isDeleted && urlSet.has(doc.feedUrl) && !doc.isRead) {
             if (olderThanTime === null || doc.pubTime < olderThanTime) {
                 doc.isRead = true;
-                updatedCount += 1;
+                if (doc.guid) {
+                    markedGuids.push(doc.guid);
+                }
             }
         }
     }
-    if (updatedCount > 0) {
+    if (markedGuids.length > 0) {
         scheduleSave();
     }
-    res.json({ ok: true, updatedCount });
+    res.json({ ok: true, updatedCount: markedGuids.length, markedGuids });
+});
+
+app.post('/api/articles/mark-guids-unread', (req, res) => {
+    const guids = Array.isArray(req.body && req.body.guids) ? req.body.guids : [];
+    const guidSet = new Set(guids);
+    let restoredCount = 0;
+    const affectedFeedUrls = new Set();
+    for (const doc of store.articles) {
+        if (!doc.isDeleted && guidSet.has(doc.guid) && doc.isRead) {
+            doc.isRead = false;
+            restoredCount += 1;
+            if (doc.feedUrl) {
+                affectedFeedUrls.add(doc.feedUrl);
+            }
+        }
+    }
+    if (restoredCount > 0) {
+        scheduleSave();
+    }
+    res.json({ ok: true, restoredCount, feedUrls: Array.from(affectedFeedUrls) });
 });
 
 app.get('/api/articles/unread-count', (req, res) => {
@@ -1046,6 +1302,38 @@ app.post('/api/articles/remove-for-feed', (req, res) => {
     store.articles = store.articles.filter((doc) => doc.feedUrl !== feedUrl);
     scheduleSave();
     res.json({ ok: true });
+});
+
+app.post('/api/articles/prune', (req, res) => {
+    const { feedUrl, maxEntries } = req.body || {};
+    if (!feedUrl || typeof maxEntries !== 'number') {
+        return res.status(400).json({ error: 'feedUrl and maxEntries required' });
+    }
+    const prunedCount = pruneArticlesForFeed(feedUrl, maxEntries);
+    if (prunedCount > 0) {
+        scheduleSave();
+    }
+    res.json({ ok: true, prunedCount });
+});
+
+app.post('/api/articles/update-feed-url', (req, res) => {
+    const { oldUrl, newUrl } = req.body || {};
+    if (!oldUrl || !newUrl) {
+        return res.status(400).json({ error: 'oldUrl and newUrl required' });
+    }
+    let updatedCount = 0;
+    if (oldUrl !== newUrl) {
+        for (const doc of store.articles) {
+            if (doc.feedUrl === oldUrl) {
+                doc.feedUrl = newUrl;
+                updatedCount += 1;
+            }
+        }
+        if (updatedCount > 0) {
+            scheduleSave();
+        }
+    }
+    res.json({ ok: true, updatedCount });
 });
 
 app.post('/api/articles/remove-older-than', (req, res) => {

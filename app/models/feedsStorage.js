@@ -116,6 +116,22 @@ exports.make = function (dataPath) {
         return feed;
     }
     
+    function changeFeedUrl(oldUrl, newUrl) {
+        if (!oldUrl || !newUrl || oldUrl === newUrl) {
+            return true;
+        }
+        if (getFeedByUrl(newUrl)) {
+            return false;
+        }
+        var feed = getFeedByUrl(oldUrl);
+        if (!feed) {
+            return false;
+        }
+        feed.url = newUrl;
+        save();
+        return true;
+    }
+    
     function addCategory(name) {
         if (!name || name === '') {
             return;
@@ -181,6 +197,7 @@ exports.make = function (dataPath) {
         },
         addFeed: addFeed,
         removeFeed: removeFeed,
+        changeFeedUrl: changeFeedUrl,
         setFeedValue: setFeedValue,
         addCategory: addCategory,
         changeCategoryName: changeCategoryName,

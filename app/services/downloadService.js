@@ -42,6 +42,20 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
             if (feed.paused || (feed.url && feed.url.indexOf('sample://') === 0)) {
                 return;
             }
+            var intervalMin = typeof feed.updateIntervalMinutes === 'number' ? feed.updateIntervalMinutes : 360;
+            // Manual refresh only (0): skip automatic/bulk download once initial check has occurred
+            if (intervalMin === 0 && feed.lastChecked) {
+                return;
+            }
+            if (!feed.lastChecked) {
+                hi.push(feed.url);
+                return;
+            }
+            var elapsedMin = (now - feed.lastChecked) / (60 * 1000);
+            if (intervalMin > 0 && elapsedMin >= intervalMin) {
+                hi.push(feed.url);
+                return;
+            }
             // if probability that there is something new on this feed is greater than 33%
             // put it into hi basket, otherwise into lo
             var feedAverageActivity = feed.averageActivity || 0;
@@ -52,7 +66,7 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
             }
         });
         
-        // if hi basket is empty switch lo as hi
+        // if hi basket is empty switch lo as hi (only among non-manual feeds)
         if (hi.length === 0) {
             hi = lo;
             lo = [];
@@ -241,11 +255,18 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         .then(function (result) {
             feedsService.digestFeedMeta(url, result.meta);
             var feed = feedsService.getFeedByUrl(url);
+            var digestOptions = {};
             if (feed) {
                 feed.averageActivity = calculateAverageActivity(result.articles);
                 feed.lastChecked = Date.now();
+                if (typeof feed.maxEntries === 'number' && feed.maxEntries >= 1) {
+                    digestOptions.maxEntries = feed.maxEntries;
+                }
+                if (feed.entryContentMode) {
+                    digestOptions.entryContentMode = feed.entryContentMode;
+                }
             }
-            return articlesService.digest(url, result.articles);
+            return articlesService.digest(url, result.articles, digestOptions);
         }, def.reject)
         .then(def.resolve);
         
@@ -366,10 +387,39 @@ sputnik.factory('downloadService', function (net, feedParser, config, feedsServi
         return deferred.promise;
     }
     
+    function downloadDueFeeds() {
+        var deferred = Q.defer();
+        if (isWorking) {
+            deferred.resolve({ updated: 0 });
+            return deferred.promise;
+        }
+        var now = Date.now();
+        var dueUrls = [];
+        feedsService.feeds.forEach(function (feed) {
+            if (feed.paused || (feed.url && feed.url.indexOf('sample://') === 0)) {
+                return;
+            }
+            var intervalMin = typeof feed.updateIntervalMinutes === 'number' ? feed.updateIntervalMinutes : 360;
+            if (intervalMin <= 0) {
+                return;
+            }
+            var last = feed.lastChecked || 0;
+            if ((now - last) >= intervalMin * 60 * 1000) {
+                dueUrls.push(feed.url);
+            }
+        });
+        if (dueUrls.length === 0) {
+            deferred.resolve({ updated: 0 });
+            return deferred.promise;
+        }
+        return downloadFeedsSubset(dueUrls);
+    }
+    
     return  {
         download: download,
         stop: stop,
         downloadFeedsSubset: downloadFeedsSubset,
+        downloadDueFeeds: downloadDueFeeds,
         get isWorking() {
             return isWorking;
         },

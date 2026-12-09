@@ -1,7 +1,11 @@
 <div class="pick-tag">
     <div class="pick-tag__add-new">
-        <input type="text" ng-model="newTagName" placeholder="Add new tag" />
-        <button ng-click="addNewTag()">Add</button>
+        <input type="text"
+               class="js-pick-tag-input"
+               ng-model="newTagName"
+               ng-keydown="onTagInputKeydown($event)"
+               placeholder="Add new tag (Enter)" />
+        <button type="button" ng-click="addNewTag()">Add</button>
     </div>
     <div ng-show="allTags.length > 0" class="pick-tag__list  scroll  js-pick-tag-list">
         <span ng-repeat="tag in allTags" class="pick-tag__item"

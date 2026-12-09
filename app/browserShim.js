@@ -132,7 +132,7 @@
         App: {
             dataPath: 'sputnik_data',
             manifest: {
-                version: '1.0.2'
+                version: '1.99b build 2619'
             }
         },
         Window: {
@@ -256,6 +256,9 @@
             return apiPost('/api/feed/scout', { url: url }).then(function (res) {
                 return res.feedUrl;
             });
+        },
+        scoutDetails: function (url) {
+            return apiPost('/api/feed/scout', { url: url });
         }
     };
 
@@ -416,15 +419,18 @@
                 getDbSize: function () {
                     return cachedDbSize;
                 },
-                digest: function (feedUrl, harvestedArticles) {
+                digest: function (feedUrl, harvestedArticles, options) {
                     if (!harvestedArticles || harvestedArticles.length === 0) {
                         var d = global.Q.defer();
                         d.reject();
                         return d.promise;
                     }
+                    options = options || {};
                     return apiPost('/api/articles/digest', {
                         feedUrl: feedUrl,
-                        articles: harvestedArticles
+                        articles: harvestedArticles,
+                        maxEntries: options.maxEntries,
+                        entryContentMode: options.entryContentMode
                     }).then(function () {
                         refreshDbSize();
                     });
@@ -499,6 +505,11 @@
                         olderThanTime: olderThanTime
                     });
                 },
+                markGuidsUnread: function (guids) {
+                    return apiPost('/api/articles/mark-guids-unread', {
+                        guids: guids
+                    });
+                },
                 countUnread: function (feedUrl) {
                     return apiGet('/api/articles/unread-count?feedUrl=' + encodeURIComponent(feedUrl))
                         .then(function (res) {
@@ -508,6 +519,21 @@
                 removeAllForFeed: function (feedUrl) {
                     return apiPost('/api/articles/remove-for-feed', {
                         feedUrl: feedUrl
+                    });
+                },
+                pruneFeed: function (feedUrl, maxEntries) {
+                    return apiPost('/api/articles/prune', {
+                        feedUrl: feedUrl,
+                        maxEntries: maxEntries
+                    }).then(function (res) {
+                        refreshDbSize();
+                        return res;
+                    });
+                },
+                updateFeedUrl: function (oldUrl, newUrl) {
+                    return apiPost('/api/articles/update-feed-url', {
+                        oldUrl: oldUrl,
+                        newUrl: newUrl
                     });
                 },
                 removeOlderThan: function (time, leaveTagged, leaveSaved) {
